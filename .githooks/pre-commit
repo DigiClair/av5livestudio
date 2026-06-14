@@ -1,0 +1,56 @@
+#!/bin/sh
+#
+# AV5LiveStudio clean-room pre-commit guard.
+#
+# Scans staged changes (case-insensitive) for forbidden competitor terms and
+# rejects the commit if any are found, naming the offending file and term.
+# See CLEAN_ROOM_NOTES.md and Context/06_CLEAN_ROOM_RULES.md.
+#
+# Skipped on purpose (these list the terms in order to ban them):
+#   Context/   .githooks/   CLEAN_ROOM_NOTES.md
+#
+# Enable once:  git config core.hooksPath .githooks
+
+# Extended-regex alternation of forbidden terms (case-insensitive via grep -i).
+# "ai_live" is matched only as a path/prefix segment (followed by / _ - or .).
+PATTERN='bhb|boltcut|bocalive|sjzn|yzero|bhbcode|bhbapp|ai-live-studio-i18n|ailivestudioi18nlogin|bhb-session-token|bhb-client-info|bhb-api-auth|@bhb-frontend|ai_live[/_.-]'
+
+violations=0
+
+# Only consider files staged for commit (added, copied, modified, renamed).
+staged_files=$(git diff --cached --name-only --diff-filter=ACMR)
+
+for file in $staged_files; do
+  # Skip the locations that legitimately list the forbidden terms.
+  case "$file" in
+    Context/*) continue ;;
+    .githooks/*) continue ;;
+    CLEAN_ROOM_NOTES.md) continue ;;
+  esac
+
+  # Skip files that no longer exist in the working tree.
+  [ -f "$file" ] || continue
+
+  # 1) Check the staged content of the file (what will actually be committed).
+  matches=$(git show ":$file" 2>/dev/null | grep -n -i -E "$PATTERN")
+  if [ -n "$matches" ]; then
+    echo "CLEAN-ROOM VIOLATION in staged content of: $file"
+    echo "$matches" | sed 's/^/    /'
+    violations=1
+  fi
+
+  # 2) Check the file name / path itself.
+  if printf '%s' "$file" | grep -i -E "$PATTERN" >/dev/null 2>&1; then
+    echo "CLEAN-ROOM VIOLATION in file name: $file"
+    violations=1
+  fi
+done
+
+if [ "$violations" -ne 0 ]; then
+  echo ""
+  echo "Commit rejected: forbidden clean-room term(s) found."
+  echo "See CLEAN_ROOM_NOTES.md. Remove the term(s) and commit again."
+  exit 1
+fi
+
+exit 0

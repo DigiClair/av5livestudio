@@ -1,0 +1,56 @@
+/*
+ * AV5LiveStudio — design tokens (Context/09_DESIGN_SYSTEM.md).
+ *
+ * Quiet-luxury dark UI: near-black canvas, single champagne-gold accent, warm
+ * grayscale text, three functional status colors. These --av5-* variables are
+ * the single source of truth for the theme; Tailwind maps them into utilities
+ * via @theme in styles/global.css.
+ */
+
+:root {
+  /* Surfaces — luminance stepping for depth, never bright. */
+  --av5-bg: #08090a;
+  --av5-surface: #0f1011;
+  --av5-surface-elevated: #191a1b;
+  --av5-surface-hover: #28282c;
+
+  /* Text — warm, never pure white. */
+  --av5-text-primary: #f5f3ef;
+  --av5-text-secondary: #c7c4bd;
+  --av5-text-muted: #8a8780;
+  --av5-text-faint: #8a857b;
+
+  /* Accent — champagne gold, the one raised voice. */
+  --av5-accent: #c9a86a;
+  --av5-accent-hover: #d9bc82;
+  --av5-accent-muted: #7a6b45;
+
+  /* Borders — structure without noise. */
+  --av5-border: #23252a;
+  --av5-border-subtle: #1a1b1d;
+
+  /* Status — functional only (chips + live indicator). */
+  --av5-status-ready: #7fb890;
+  --av5-status-working: #c9a86a;
+  --av5-status-live: #e0654e;
+  --av5-danger: #e0654e;
+
+  /* Radius. */
+  --av5-radius-sm: 4px;
+  --av5-radius-md: 6px;
+  --av5-radius-lg: 12px;
+  --av5-radius-xl: 22px;
+  --av5-radius-pill: 9999px;
+
+  /* Spacing (8px base). */
+  --av5-space-xs: 4px;
+  --av5-space-sm: 8px;
+  --av5-space-md: 16px;
+  --av5-space-lg: 24px;
+  --av5-space-xl: 40px;
+  --av5-space-xxl: 64px;
+
+  /* Type families. */
+  --av5-font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --av5-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}

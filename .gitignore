@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+out/
+build/
+*.app
+*.dmg
+
+# Vite / electron-vite caches
+.vite/
+*.tsbuildinfo
+
+# Secrets — never commit
+.env
+.env.*
+*.pem
+*.key
+secrets.json
+
+# Logs
+*.log
+npm-debug.log*
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride

@@ -1,0 +1,67 @@
+/*
+ * AV5LiveStudio — global styles.
+ *
+ * Loads the design tokens, the bundled fonts (local @fontsource — no external
+ * request), and Tailwind v4, then maps our --av5-* tokens into Tailwind's theme
+ * so utilities like bg-bg, text-accent, rounded-lg resolve to our values.
+ */
+
+@import './tokens.css';
+
+/* Inter (UI) + JetBrains Mono (numbers/telemetry), bundled locally. */
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/jetbrains-mono/400.css';
+
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: var(--av5-bg);
+  --color-surface: var(--av5-surface);
+  --color-surface-elevated: var(--av5-surface-elevated);
+  --color-surface-hover: var(--av5-surface-hover);
+
+  --color-text-primary: var(--av5-text-primary);
+  --color-text-secondary: var(--av5-text-secondary);
+  --color-text-muted: var(--av5-text-muted);
+  --color-text-faint: var(--av5-text-faint);
+
+  --color-accent: var(--av5-accent);
+  --color-accent-hover: var(--av5-accent-hover);
+  --color-accent-muted: var(--av5-accent-muted);
+
+  --color-border: var(--av5-border);
+  --color-border-subtle: var(--av5-border-subtle);
+
+  --color-status-ready: var(--av5-status-ready);
+  --color-status-working: var(--av5-status-working);
+  --color-status-live: var(--av5-status-live);
+  --color-danger: var(--av5-danger);
+
+  --radius-sm: var(--av5-radius-sm);
+  --radius-md: var(--av5-radius-md);
+  --radius-lg: var(--av5-radius-lg);
+  --radius-xl: var(--av5-radius-xl);
+  --radius-pill: var(--av5-radius-pill);
+
+  --font-sans: var(--av5-font-sans);
+  --font-mono: var(--av5-font-mono);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--av5-bg);
+  color: var(--av5-text-primary);
+  font-family: var(--av5-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Long live sessions: prevent accidental text selection on chrome. */
+  user-select: none;
+}
