@@ -11,14 +11,17 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.2 (skincare product library) — build prompt ready
-  Blocked on:     OpenCode to run the Phase 1.2 prompt; result returns to VDOAV5
+  Active phase:   Phase 1.3 (script generation) — build prompt ready
+  Blocked on:     OpenCode to run the Phase 1.3 prompt; result returns to VDOAV5
 
-  Phase 1.1A APPROVED + COMMITTED 2026-06-14 (commit ee05c71). WaveSpeed added as
-    4th Keychain key + read-only connection test (poke result endpoint, no credits
-    spent). VDOAV5 verified: no key in git, reuses keychain pattern, build passes,
-    bad-key 401 path proven live. Green/amber paths need a real topped-up key
-    (confirm later at voice/avatar wiring).
+  Phase 1.2 APPROVED + COMMITTED 2026-06-14 (commit 69939f1). Skincare product
+    library: structured fields, claim-safety section (gold-bordered, green/red
+    chips), local JSON one-per-id in userData, slide-over editor, list inputs.
+    VDOAV5 seeded 3 REAL Avenys products (Poreless Treatment Lotion, Vitalicia
+    Sunsational Sunscreen, YUME Cleanser) into userData/products/ from the
+    knowledge docs; claim_allowed = cosmetic-safe, claim_blocked = medical
+    overclaim guardrails. NOTE: YUME % claims (87% less dark spots etc.) held OUT
+    of allowed pending substantiation decision by Aliff.
 
 ============================================================
 ## VERSION 1 — MVP DEMO
@@ -46,9 +49,10 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
     to Phase 1.4 / 1.5.
 
   Phase 1.2 — Product library (skincare)
-    [ ] Add/edit/delete a skincare product with structured fields
-    [ ] Claim-safety fields present and visually distinct
-    [ ] Products saved as local JSON
+    [x] Add/edit/delete a skincare product with structured fields
+    [x] Claim-safety fields present and visually distinct
+    [x] Products saved as local JSON
+    DONE + APPROVED + COMMITTED 2026-06-14 (69939f1). 3 real Avenys products seeded.
 
   Phase 1.3 — Script generation (OpenAgentic)
     [ ] Generate a script from a product + section types
