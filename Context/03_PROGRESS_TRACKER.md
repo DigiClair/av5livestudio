@@ -11,17 +11,22 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.3 (script generation) — build prompt ready
-  Blocked on:     OpenCode to run the Phase 1.3 prompt; result returns to VDOAV5
+  Active phase:   Phase 1.4 (voice / ElevenLabs) — NOT STARTED (next session)
+  Blocked on:     nothing — ready to write the Phase 1.4 build prompt when Aliff resumes
 
-  Phase 1.2 APPROVED + COMMITTED 2026-06-14 (commit 69939f1). Skincare product
-    library: structured fields, claim-safety section (gold-bordered, green/red
-    chips), local JSON one-per-id in userData, slide-over editor, list inputs.
-    VDOAV5 seeded 3 REAL Avenys products (Poreless Treatment Lotion, Vitalicia
-    Sunsational Sunscreen, YUME Cleanser) into userData/products/ from the
-    knowledge docs; claim_allowed = cosmetic-safe, claim_blocked = medical
-    overclaim guardrails. NOTE: YUME % claims (87% less dark spots etc.) held OUT
-    of allowed pending substantiation decision by Aliff.
+  Phase 1.3 APPROVED + COMMITTED 2026-06-14 (commit cdcf88f). Script generation:
+    OpenAI-compatible LLM wrapper (key in Keychain; baseUrl+model in Settings),
+    versioned claim-safe prompt template (av5.script.skincare v1), generate flow,
+    script storage (userData/scripts/<id>.json), Script Editor (sections edit/
+    reorder/add/remove, status chip, EN/BM). VDOAV5 audited the claim-safety prompt
+    (blocked claims forbidden, allowed-only, standing medical ban) — sound. No key
+    in git; build passes.
+    LIVE-PROVEN by Aliff: openagentic.id unreachable from his Mac -> switched to
+    Xiaomi MiMo v2.5 (OpenAI-compatible) in Settings -> real script generated OK.
+    English/BM both work (language is a per-script toggle; defaults to EN).
+    POSSIBLE FUTURE TWEAK (not a bug): Script Editor defaults language to EN, not
+    the Settings default — fold a "default to Settings language" fix into a later
+    phase if Aliff wants Malay-first by default.
 
 ============================================================
 ## VERSION 1 — MVP DEMO
@@ -54,10 +59,12 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
     [x] Products saved as local JSON
     DONE + APPROVED + COMMITTED 2026-06-14 (69939f1). 3 real Avenys products seeded.
 
-  Phase 1.3 — Script generation (OpenAgentic)
-    [ ] Generate a script from a product + section types
-    [ ] Script editor: edit, reorder sections, status chip
-    [ ] Script saved as local JSON
+  Phase 1.3 — Script generation (OpenAI-compatible LLM)
+    [x] Generate a script from a product + section types
+    [x] Script editor: edit, reorder sections, status chip
+    [x] Script saved as local JSON
+    DONE + APPROVED + COMMITTED 2026-06-14 (cdcf88f). Live-proven with Xiaomi
+    MiMo v2.5 (openagentic.id unreachable from Aliff's Mac). EN + BM both work.
 
   Phase 1.4 — Voice (ElevenLabs)
     [ ] Generate per-section voice audio
