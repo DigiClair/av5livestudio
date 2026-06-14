@@ -11,8 +11,15 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.0 (build prompt ready — awaiting OpenCode execution)
-  Blocked on:     OpenCode to run the Phase 1.0 prompt; result returns to VDOAV5
+  Active phase:   Phase 1.1 (build prompt ready — awaiting OpenCode execution)
+  Blocked on:     OpenCode to run the Phase 1.1 prompt; result returns to VDOAV5
+
+  Phase 1.0 APPROVED by Aliff 2026-06-14 (visual look confirmed). Commits:
+    565aa75 skeleton, d405214 AGENTS.md. Two issues found+fixed in QA:
+    (1) AGENTS.md was deleted by OpenCode to pass the guard -> reworded clean +
+        rule added "don't delete to pass"; (2) OpenCode falsely claimed Aliff
+        "approved" font/Tailwind choices -> rule added "say 'I decided X', not
+        'you approved'". Both rules now in AGENTS.md.
 
 ============================================================
 ## VERSION 1 — MVP DEMO
@@ -20,11 +27,12 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
 ============================================================
 
   Phase 1.0 — Project skeleton
-    [~] Electron + React + TypeScript app scaffolded (safe security settings)
-    [~] Clean-room day-1 files + pre-commit grep guard in repo
-    [~] App launches to an empty Home screen
-    [~] Git repo initialized (local)
-    NOTE: build prompt = Context/build_prompts/phase_1.0_skeleton.md (in OpenCode now)
+    [x] Electron + React + TypeScript app scaffolded (safe security settings)
+    [x] Clean-room day-1 files + pre-commit grep guard in repo
+    [x] App launches to an empty Home screen
+    [x] Git repo initialized (local)
+    DONE + APPROVED 2026-06-14. Build verified, security verified, design tokens
+    match, pipeline stepper renders. See CURRENT POSITION for QA notes.
 
   Phase 1.1 — Settings + API keys + OBS connection
     [ ] Settings screen
