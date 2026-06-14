@@ -1,20 +1,29 @@
 import { useState } from 'react'
 import Home from './screens/Home'
 import Settings from './screens/Settings'
+import ProductLibrary from './screens/ProductLibrary'
 
-export type View = 'home' | 'settings'
+export type View = 'home' | 'settings' | 'products'
 
 /**
- * App shell. Phase 1.1 adds a minimal view switch between Home and Settings.
- * The pipeline stepper stays visual-only; real stage navigation arrives later.
+ * App shell. Switches between the top-level screens. The pipeline stepper lives
+ * inside each screen; "Product" is its first stage, so the Product Library IS
+ * the Product stage. Real cross-stage gating arrives in later phases.
  */
 function App(): JSX.Element {
   const [view, setView] = useState<View>('home')
 
-  return view === 'settings' ? (
-    <Settings onBack={() => setView('home')} />
-  ) : (
-    <Home onOpenSettings={() => setView('settings')} />
+  if (view === 'settings') {
+    return <Settings onBack={() => setView('home')} />
+  }
+  if (view === 'products') {
+    return <ProductLibrary onBack={() => setView('home')} />
+  }
+  return (
+    <Home
+      onOpenSettings={() => setView('settings')}
+      onOpenProducts={() => setView('products')}
+    />
   )
 }
 

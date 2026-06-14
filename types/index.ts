@@ -74,6 +74,106 @@ export type WaveSpeedTestResult =
   | { ok: true; verified: false; note: string }
   | { ok: false; note: string }
 
+/* ------------------------------------------------------------------ */
+/* Product library (Phase 1.2 — Context/01 §5)                        */
+/* ------------------------------------------------------------------ */
+
+/** Product category. Skincare-first in v1; jewelry arrives in v3. */
+export type ProductCategory = 'skincare'
+
+/** Rough stock state shown on cards and used (later) by the script. */
+export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock' | 'preorder'
+
+/**
+ * One Avenys product = structured knowledge the script generator will consume
+ * in Phase 1.3. Stored as one JSON file per product under userData/products/.
+ *
+ * Only id, brand, name, category are required — Aliff can save a partial product
+ * and fill in more later. The CLAIM SAFETY fields (claimAllowed / claimBlocked /
+ * disclaimer) are brand/legal critical and surfaced distinctly in the UI.
+ */
+export interface Product {
+  // Core
+  id: string
+  brand: string
+  name: string
+  category: ProductCategory
+  shortName?: string
+  price?: string
+  promoPrice?: string
+  stockStatus?: StockStatus
+
+  // Selling
+  sellingPoints: string[]
+  proofPoints: string[]
+
+  // Skincare-specific
+  skinType?: string
+  ingredientHighlights: string[]
+  texture?: string
+  howToUse?: string
+  whoShouldUse?: string
+  whoShouldAvoid?: string
+  routineStep?: string
+
+  // Claim safety (brand/legal critical — visually distinct in the UI)
+  claimAllowed: string[]
+  claimBlocked: string[]
+  disclaimer?: string
+
+  // Media (no upload pipeline this phase — plain paths/URLs)
+  images: string[]
+  videos: string[]
+
+  // Meta
+  schemaVersion: number
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * What the renderer sends to save a product. Server fills id (on create),
+ * schemaVersion and timestamps; all other fields optional so partial saves work.
+ */
+export interface ProductInput {
+  id?: string
+  brand?: string
+  name?: string
+  category?: ProductCategory
+  shortName?: string
+  price?: string
+  promoPrice?: string
+  stockStatus?: StockStatus
+  sellingPoints?: string[]
+  proofPoints?: string[]
+  skinType?: string
+  ingredientHighlights?: string[]
+  texture?: string
+  howToUse?: string
+  whoShouldUse?: string
+  whoShouldAvoid?: string
+  routineStep?: string
+  claimAllowed?: string[]
+  claimBlocked?: string[]
+  disclaimer?: string
+  images?: string[]
+  videos?: string[]
+}
+
+/** Lightweight shape for the library list/grid (avoids loading every field). */
+export interface ProductSummary {
+  id: string
+  brand: string
+  name: string
+  category: ProductCategory
+  price?: string
+  promoPrice?: string
+  stockStatus?: StockStatus
+  /** True if any claim-safety guidance is set (allowed or blocked claims). */
+  hasClaimGuidance: boolean
+  updatedAt: string
+}
+
 /**
  * The typed surface exposed to the renderer as window.av5. Every method maps to
  * one named ipcRenderer.invoke channel with a matching ipcMain.handle in main.
@@ -94,5 +194,11 @@ export interface Av5Bridge {
   wavespeed: {
     /** Read-only key check; never submits a generation task (Phase 1.1A). */
     test(): Promise<WaveSpeedTestResult>
+  }
+  products: {
+    list(): Promise<ProductSummary[]>
+    get(id: string): Promise<Product | null>
+    save(product: ProductInput): Promise<Product>
+    delete(id: string): Promise<void>
   }
 }

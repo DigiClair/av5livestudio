@@ -5,6 +5,9 @@ import type {
   Av5Bridge,
   ObsTestParams,
   ObsTestResult,
+  Product,
+  ProductInput,
+  ProductSummary,
   SecretName,
   SecretStatusMap,
   WaveSpeedTestResult
@@ -39,6 +42,14 @@ const av5: Av5Bridge = {
   },
   wavespeed: {
     test: (): Promise<WaveSpeedTestResult> => ipcRenderer.invoke('av5:wavespeed:test')
+  },
+  products: {
+    list: (): Promise<ProductSummary[]> => ipcRenderer.invoke('av5:products:list'),
+    get: (id: string): Promise<Product | null> =>
+      ipcRenderer.invoke('av5:products:get', id),
+    save: (product: ProductInput): Promise<Product> =>
+      ipcRenderer.invoke('av5:products:save', product),
+    delete: (id: string): Promise<void> => ipcRenderer.invoke('av5:products:delete', id)
   }
 }
 

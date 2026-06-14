@@ -2,12 +2,19 @@ import { ipcMain } from 'electron'
 import type {
   AppSettingsPatch,
   ObsTestParams,
+  ProductInput,
   SecretName
 } from '../../../types'
 import { getAllStatuses, setSecret, deleteSecret } from '../keychain'
 import { getSettings, updateSettings } from '../storage'
 import { testConnection } from '../obs/controller'
 import { testConnection as testWaveSpeed } from '../wavespeed/controller'
+import {
+  listProducts,
+  getProduct,
+  saveProduct,
+  deleteProduct
+} from '../storage/products'
 
 /**
  * IPC registration (Context/04 §3 + §4).
@@ -28,6 +35,10 @@ import { testConnection as testWaveSpeed } from '../wavespeed/controller'
  *   av5:keys:clear      (name) -> SecretStatusMap
  *   av5:obs:test        (params) -> ObsTestResult
  *   av5:wavespeed:test  -> WaveSpeedTestResult
+ *   av5:products:list   -> ProductSummary[]
+ *   av5:products:get    (id) -> Product | null
+ *   av5:products:save   (input) -> Product
+ *   av5:products:delete (id) -> void
  */
 
 const VALID_SECRETS: readonly SecretName[] = [
@@ -82,5 +93,24 @@ export function registerIpcHandlers(): void {
   // --- WaveSpeed (read-only key check; never submits a generation) -------
   ipcMain.handle('av5:wavespeed:test', async () => {
     return testWaveSpeed()
+  })
+
+  // --- Products (skincare library; plain JSON, no secrets) ---------------
+  ipcMain.handle('av5:products:list', async () => {
+    return listProducts()
+  })
+
+  ipcMain.handle('av5:products:get', async (_event, id: unknown) => {
+    if (typeof id !== 'string') throw new Error('Invalid product id.')
+    return getProduct(id)
+  })
+
+  ipcMain.handle('av5:products:save', async (_event, input: ProductInput) => {
+    return saveProduct(input ?? {})
+  })
+
+  ipcMain.handle('av5:products:delete', async (_event, id: unknown) => {
+    if (typeof id !== 'string') throw new Error('Invalid product id.')
+    await deleteProduct(id)
   })
 }

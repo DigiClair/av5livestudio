@@ -2,21 +2,22 @@ import PipelineStepper from '../components/PipelineStepper'
 
 interface HomeProps {
   onOpenSettings: () => void
+  onOpenProducts: () => void
 }
 
 /**
  * Home screen.
  *
  * Establishes the app's identity and spine: the persistent pipeline stepper,
- * the app title, and an empty state. Phase 1.1 adds a Settings entry point in
- * the chrome. No live-room data or stage navigation yet.
+ * the app title, and an empty state. The primary action opens the Product
+ * Library (the first pipeline stage). Settings sits in the chrome.
  */
-function Home({ onOpenSettings }: HomeProps): JSX.Element {
+function Home({ onOpenSettings, onOpenProducts }: HomeProps): JSX.Element {
   return (
     <div className="flex h-full flex-col bg-bg text-text-primary">
       <div className="flex items-center justify-between border-b border-border-subtle pr-10">
         <div className="flex-1">
-          <PipelineStepper />
+          <PipelineStepper onProductClick={onOpenProducts} />
         </div>
         <button
           type="button"
@@ -38,12 +39,21 @@ function Home({ onOpenSettings }: HomeProps): JSX.Element {
         </header>
 
         <section className="flex flex-1 items-center justify-center">
-          <div className="flex flex-col items-center gap-4 rounded-lg border border-border-subtle bg-surface px-12 py-16 text-center">
-            <p className="text-lg text-text-secondary">No live rooms yet.</p>
-            <p className="max-w-sm text-sm text-text-muted">
-              Live rooms you create will appear here. Setup arrives in the next
-              phase.
-            </p>
+          <div className="flex flex-col items-center gap-5 rounded-lg border border-border-subtle bg-surface px-12 py-16 text-center">
+            <div>
+              <p className="text-lg text-text-secondary">Start with your products.</p>
+              <p className="mt-1 max-w-sm text-sm text-text-muted">
+                Every broadcast begins from product knowledge. Add your Avenys
+                skincare products, then build a script from them.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenProducts}
+              className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover"
+            >
+              Open Product Library
+            </button>
           </div>
         </section>
       </main>

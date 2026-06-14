@@ -1,10 +1,9 @@
 /**
  * PipelineStepper — the persistent spine of the app (Context/09 "Layout").
  *
- * Phase 1.0: VISUAL ONLY. It shows the six stages in order and marks the first
- * as active. No clicking, no navigation, no gating logic yet — that arrives
- * when the stages are built. It exists now to prove the design tokens and
- * establish the app's structure.
+ * Shows the six stages in order and marks the first ("Product") as active.
+ * Cross-stage gating is not built yet; the only interactive node is the active
+ * one, which (when a handler is supplied) navigates to that stage's screen.
  */
 
 type StepState = 'active' | 'complete' | 'locked'
@@ -13,6 +12,11 @@ interface Step {
   readonly id: string
   readonly label: string
   readonly state: StepState
+}
+
+interface PipelineStepperProps {
+  /** Optional handler for the active "Product" stage node. */
+  onProductClick?: () => void
 }
 
 const STEPS: readonly Step[] = [
@@ -41,14 +45,15 @@ function labelClasses(state: StepState): string {
   return state === 'active' ? 'text-text-primary' : 'text-text-faint'
 }
 
-function PipelineStepper(): JSX.Element {
+function PipelineStepper({ onProductClick }: PipelineStepperProps): JSX.Element {
   return (
     <nav
       aria-label="Broadcast pipeline"
       className="flex items-center gap-3 border-b border-border-subtle px-10 py-5"
     >
-      {STEPS.map((step, index) => (
-        <div key={step.id} className="flex items-center gap-3">
+      {STEPS.map((step, index) => {
+        const clickable = step.id === 'product' && Boolean(onProductClick)
+        const node = (
           <div className="flex items-center gap-2.5">
             <span
               aria-current={step.state === 'active' ? 'step' : undefined}
@@ -66,13 +71,29 @@ function PipelineStepper(): JSX.Element {
               {step.label}
             </span>
           </div>
-          {index < STEPS.length - 1 && (
-            <span className="h-px w-8 bg-border" aria-hidden="true" />
-          )}
-        </div>
-      ))}
+        )
+        return (
+          <div key={step.id} className="flex items-center gap-3">
+            {clickable ? (
+              <button
+                type="button"
+                onClick={onProductClick}
+                className="rounded-md transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {node}
+              </button>
+            ) : (
+              node
+            )}
+            {index < STEPS.length - 1 && (
+              <span className="h-px w-8 bg-border" aria-hidden="true" />
+            )}
+          </div>
+        )
+      })}
     </nav>
   )
 }
 
 export default PipelineStepper
+
