@@ -4,7 +4,8 @@ import type {
   ApiKeyName,
   ObsTestResult,
   SecretName,
-  SecretStatusMap
+  SecretStatusMap,
+  WaveSpeedTestResult
 } from '../../../types'
 
 interface SettingsProps {
@@ -14,13 +15,15 @@ interface SettingsProps {
 const API_KEYS: ReadonlyArray<{ name: ApiKeyName; label: string; hint: string }> = [
   { name: 'openagentic', label: 'OpenAgentic', hint: 'Script writing & translation' },
   { name: 'elevenlabs', label: 'ElevenLabs', hint: 'Voice / text-to-speech' },
-  { name: 'heygen', label: 'HeyGen', hint: 'AI avatar' }
+  { name: 'heygen', label: 'HeyGen', hint: 'AI avatar' },
+  { name: 'wavespeed', label: 'WaveSpeed', hint: 'Aggregator — alternative voice & avatar models' }
 ]
 
 const EMPTY_STATUS: SecretStatusMap = {
   openagentic: 'unset',
   elevenlabs: 'unset',
   heygen: 'unset',
+  wavespeed: 'unset',
   obsPassword: 'unset'
 }
 
@@ -29,10 +32,15 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
   const [drafts, setDrafts] = useState<Record<ApiKeyName, string>>({
     openagentic: '',
     elevenlabs: '',
-    heygen: ''
+    heygen: '',
+    wavespeed: ''
   })
   const [keyBusy, setKeyBusy] = useState<SecretName | null>(null)
   const [keyError, setKeyError] = useState<string | null>(null)
+
+  // WaveSpeed read-only key test (Phase 1.1A).
+  const [wsTesting, setWsTesting] = useState(false)
+  const [wsResult, setWsResult] = useState<WaveSpeedTestResult | null>(null)
 
   // OBS connection form.
   const [obsHost, setObsHost] = useState('127.0.0.1')
@@ -96,10 +104,24 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
     try {
       const next = await window.av5.keys.clear(name)
       setStatus(next)
+      if (name === 'wavespeed') setWsResult(null)
     } catch {
       setKeyError('Could not clear that key. Please try again.')
     } finally {
       setKeyBusy(null)
+    }
+  }
+
+  async function testWaveSpeed(): Promise<void> {
+    setWsTesting(true)
+    setWsResult(null)
+    try {
+      const result = await window.av5.wavespeed.test()
+      setWsResult(result)
+    } catch {
+      setWsResult({ ok: false, note: 'Something went wrong running the test.' })
+    } finally {
+      setWsTesting(false)
     }
   }
 
@@ -234,6 +256,41 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
                       </button>
                     )}
                   </div>
+                  {name === 'wavespeed' && (
+                    <div className="mt-1 flex items-center gap-4">
+                      <button
+                        type="button"
+                        disabled={wsTesting}
+                        onClick={() => void testWaveSpeed()}
+                        className="rounded-md bg-surface px-4 py-2 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+                      >
+                        {wsTesting ? 'Testing…' : 'Test WaveSpeed'}
+                      </button>
+                      {wsResult && (
+                        <span
+                          className={`flex items-center gap-2 text-sm ${
+                            !wsResult.ok
+                              ? 'text-danger'
+                              : wsResult.verified
+                                ? 'text-status-ready'
+                                : 'text-accent'
+                          }`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-pill ${
+                              !wsResult.ok
+                                ? 'bg-danger'
+                                : wsResult.verified
+                                  ? 'bg-status-ready'
+                                  : 'bg-accent'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {wsResult.note}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               )
             })}

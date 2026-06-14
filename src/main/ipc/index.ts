@@ -7,6 +7,7 @@ import type {
 import { getAllStatuses, setSecret, deleteSecret } from '../keychain'
 import { getSettings, updateSettings } from '../storage'
 import { testConnection } from '../obs/controller'
+import { testConnection as testWaveSpeed } from '../wavespeed/controller'
 
 /**
  * IPC registration (Context/04 §3 + §4).
@@ -26,12 +27,14 @@ import { testConnection } from '../obs/controller'
  *   av5:keys:set        (name, value) -> SecretStatusMap
  *   av5:keys:clear      (name) -> SecretStatusMap
  *   av5:obs:test        (params) -> ObsTestResult
+ *   av5:wavespeed:test  -> WaveSpeedTestResult
  */
 
 const VALID_SECRETS: readonly SecretName[] = [
   'openagentic',
   'elevenlabs',
   'heygen',
+  'wavespeed',
   'obsPassword'
 ]
 
@@ -74,5 +77,10 @@ export function registerIpcHandlers(): void {
   // --- OBS ---------------------------------------------------------------
   ipcMain.handle('av5:obs:test', async (_event, params: ObsTestParams) => {
     return testConnection(params)
+  })
+
+  // --- WaveSpeed (read-only key check; never submits a generation) -------
+  ipcMain.handle('av5:wavespeed:test', async () => {
+    return testWaveSpeed()
   })
 }

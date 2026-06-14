@@ -6,7 +6,8 @@ import type {
   ObsTestParams,
   ObsTestResult,
   SecretName,
-  SecretStatusMap
+  SecretStatusMap,
+  WaveSpeedTestResult
 } from '../../types'
 
 /**
@@ -35,6 +36,9 @@ const av5: Av5Bridge = {
   obs: {
     test: (params: ObsTestParams): Promise<ObsTestResult> =>
       ipcRenderer.invoke('av5:obs:test', params)
+  },
+  wavespeed: {
+    test: (): Promise<WaveSpeedTestResult> => ipcRenderer.invoke('av5:wavespeed:test')
   }
 }
 

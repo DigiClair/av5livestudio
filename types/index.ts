@@ -6,8 +6,8 @@
  * arrive in their own phases.
  */
 
-/** The three cloud AI provider API keys. */
-export type ApiKeyName = 'openagentic' | 'elevenlabs' | 'heygen'
+/** The cloud AI provider API keys. */
+export type ApiKeyName = 'openagentic' | 'elevenlabs' | 'heygen' | 'wavespeed'
 
 /** All secrets stored in the Keychain (API keys + the optional OBS password). */
 export type SecretName = ApiKeyName | 'obsPassword'
@@ -58,6 +58,23 @@ export type ObsTestResult =
   | { ok: false; reason: string }
 
 /**
+ * Result of a WaveSpeed key test (Phase 1.1A — key + test only, no generation).
+ *
+ * Three visible outcomes drive the UI's green/amber/red:
+ *   - { ok: true,  verified: true }   GREEN  — key authenticated for real.
+ *   - { ok: true,  verified: false }  AMBER  — key saved, but not live-verified
+ *                                              (e.g. account not topped up, rate
+ *                                              limited, or no key present yet).
+ *   - { ok: false }                   RED    — key is invalid/rejected (401-style)
+ *                                              or the check could not run.
+ * `note` is always a short, plain-language message safe to show the operator.
+ */
+export type WaveSpeedTestResult =
+  | { ok: true; verified: true; note: string }
+  | { ok: true; verified: false; note: string }
+  | { ok: false; note: string }
+
+/**
  * The typed surface exposed to the renderer as window.av5. Every method maps to
  * one named ipcRenderer.invoke channel with a matching ipcMain.handle in main.
  */
@@ -73,5 +90,9 @@ export interface Av5Bridge {
   }
   obs: {
     test(params: ObsTestParams): Promise<ObsTestResult>
+  }
+  wavespeed: {
+    /** Read-only key check; never submits a generation task (Phase 1.1A). */
+    test(): Promise<WaveSpeedTestResult>
   }
 }

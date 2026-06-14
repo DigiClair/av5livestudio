@@ -20,6 +20,7 @@ const ALL_SECRETS: readonly SecretName[] = [
   'openagentic',
   'elevenlabs',
   'heygen',
+  'wavespeed',
   'obsPassword'
 ]
 
