@@ -74,8 +74,22 @@ Each provider is hidden behind our OWN small wrapper module, so we can swap
 providers later without touching the UI:
 
   ai/llm.js       -> OpenAgentic  : generate script, translate, (later) replies
-  ai/voice.js     -> ElevenLabs   : text -> audio file
-  ai/avatar.js    -> HeyGen       : script/audio -> avatar video (or stream)
+  ai/voice.js     -> ElevenLabs OR WaveSpeed : text -> audio file
+  ai/avatar.js    -> HeyGen OR WaveSpeed     : script/audio -> avatar video (or stream)
+
+PROVIDERS (4 keys, all stored in Keychain):
+  - OpenAgentic : LLM (script, translation, replies)
+  - ElevenLabs  : voice/TTS (direct)
+  - HeyGen      : avatar (direct)
+  - WaveSpeed   : aggregator (1000+ models incl. ElevenLabs-style TTS + HeyGen-
+                  style avatar) — an ALTERNATIVE route for voice and/or avatar.
+                  Base URL https://api.wavespeed.ai/api/v3 ; auth Bearer token.
+                  IMPORTANT: WaveSpeed is ASYNC — POST submits a task and returns
+                  a task id; you POLL GET /predictions/{id}/result until status is
+                  completed|failed (image ~2s, video ~5s interval). The voice and
+                  avatar wrappers must support BOTH a direct provider (sync-ish)
+                  and the WaveSpeed submit-then-poll pattern, selected per feature.
+                  WaveSpeed key only works after the account is topped up.
 
 Rules:
   - All calls are async; UI shows a clear "working..." state.

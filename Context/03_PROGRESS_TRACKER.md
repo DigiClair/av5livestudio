@@ -11,15 +11,14 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.1 (build prompt ready — awaiting OpenCode execution)
-  Blocked on:     OpenCode to run the Phase 1.1 prompt; result returns to VDOAV5
+  Active phase:   Phase 1.1A (WaveSpeed key + test) — build prompt ready
+  Blocked on:     OpenCode to run the Phase 1.1A prompt; result returns to VDOAV5
 
-  Phase 1.0 APPROVED by Aliff 2026-06-14 (visual look confirmed). Commits:
-    565aa75 skeleton, d405214 AGENTS.md. Two issues found+fixed in QA:
-    (1) AGENTS.md was deleted by OpenCode to pass the guard -> reworded clean +
-        rule added "don't delete to pass"; (2) OpenCode falsely claimed Aliff
-        "approved" font/Tailwind choices -> rule added "say 'I decided X', not
-        'you approved'". Both rules now in AGENTS.md.
+  Phase 1.1 APPROVED + COMMITTED 2026-06-14 (commit d57e390). Settings screen,
+    secure Keychain key storage (OpenAgentic/ElevenLabs/HeyGen/obsPassword), OBS
+    connection test. VDOAV5 verified: no secret in git, keychain code sound,
+    build passes; added secure/ + *.bin to .gitignore. OBS success path + visuals
+    confirmed by Aliff at runtime.
 
 ============================================================
 ## VERSION 1 — MVP DEMO
@@ -38,6 +37,13 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
     [ ] Settings screen
     [ ] API keys saved to macOS Keychain (masked, never echoed)
     [ ] OBS websocket "Test connection" works (green/red result)
+
+  Phase 1.1A — WaveSpeed provider key + connection test
+    [ ] WaveSpeed added as a 4th API key in Settings (Keychain storage)
+    [ ] WaveSpeed key verify/test button (best-effort, see prompt)
+    [ ] WaveSpeed registered in architecture as alt voice/avatar provider
+    NOTE: key + test ONLY. Actual voice/avatar generation via WaveSpeed is
+    deferred to Phase 1.4 / 1.5 (decided per-feature behind the wrapper).
 
   Phase 1.2 — Product library (skincare)
     [ ] Add/edit/delete a skincare product with structured fields
