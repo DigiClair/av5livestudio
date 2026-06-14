@@ -2,13 +2,14 @@ import { useState } from 'react'
 import Home from './screens/Home'
 import Settings from './screens/Settings'
 import ProductLibrary from './screens/ProductLibrary'
+import ScriptEditor from './screens/ScriptEditor'
 
-export type View = 'home' | 'settings' | 'products'
+export type View = 'home' | 'settings' | 'products' | 'scripts'
 
 /**
  * App shell. Switches between the top-level screens. The pipeline stepper lives
- * inside each screen; "Product" is its first stage, so the Product Library IS
- * the Product stage. Real cross-stage gating arrives in later phases.
+ * inside each screen; "Product" and "Script" are its first two stages, so those
+ * screens ARE those stages. Real cross-stage gating arrives in later phases.
  */
 function App(): JSX.Element {
   const [view, setView] = useState<View>('home')
@@ -17,12 +18,26 @@ function App(): JSX.Element {
     return <Settings onBack={() => setView('home')} />
   }
   if (view === 'products') {
-    return <ProductLibrary onBack={() => setView('home')} />
+    return (
+      <ProductLibrary
+        onBack={() => setView('home')}
+        onOpenScripts={() => setView('scripts')}
+      />
+    )
+  }
+  if (view === 'scripts') {
+    return (
+      <ScriptEditor
+        onBack={() => setView('home')}
+        onOpenProducts={() => setView('products')}
+      />
+    )
   }
   return (
     <Home
       onOpenSettings={() => setView('settings')}
       onOpenProducts={() => setView('products')}
+      onOpenScripts={() => setView('scripts')}
     />
   )
 }

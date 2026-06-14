@@ -9,6 +9,7 @@ import type {
 
 interface ProductLibraryProps {
   onBack: () => void
+  onOpenScripts?: () => void
 }
 
 const STOCK_OPTIONS: ReadonlyArray<{ value: StockStatus; label: string }> = [
@@ -34,7 +35,7 @@ function emptyDraft(): ProductInput {
   }
 }
 
-function ProductLibrary({ onBack }: ProductLibraryProps): JSX.Element {
+function ProductLibrary({ onBack, onOpenScripts }: ProductLibraryProps): JSX.Element {
   const [items, setItems] = useState<ProductSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
@@ -113,7 +114,7 @@ function ProductLibrary({ onBack }: ProductLibraryProps): JSX.Element {
       {/* Chrome */}
       <div className="flex items-center justify-between border-b border-border-subtle pr-10">
         <div className="flex-1">
-          <PipelineStepper />
+          <PipelineStepper active="product" onScriptClick={onOpenScripts} />
         </div>
         <button
           type="button"

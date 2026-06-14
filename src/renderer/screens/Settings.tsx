@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type {
   AppLanguage,
   ApiKeyName,
+  LlmTestResult,
   ObsTestResult,
   SecretName,
   SecretStatusMap,
@@ -55,6 +56,14 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
   const [defaultsSaved, setDefaultsSaved] = useState(false)
   const [defaultsBusy, setDefaultsBusy] = useState(false)
 
+  // LLM (OpenAgentic) connection — non-secret baseUrl + model.
+  const [llmBaseUrl, setLlmBaseUrl] = useState('')
+  const [llmModel, setLlmModel] = useState('')
+  const [llmSaved, setLlmSaved] = useState(false)
+  const [llmBusy, setLlmBusy] = useState(false)
+  const [llmTesting, setLlmTesting] = useState(false)
+  const [llmResult, setLlmResult] = useState<LlmTestResult | null>(null)
+
   // Load current settings + key status on mount.
   useEffect(() => {
     let active = true
@@ -69,6 +78,8 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
         setDefaultVoice(s.defaultVoice)
         setObsHost(s.obs.host)
         setObsPort(String(s.obs.port))
+        setLlmBaseUrl(s.llm.baseUrl)
+        setLlmModel(s.llm.model)
         setStatus(keyStatus)
       } catch {
         if (active) setKeyError('Could not load your saved settings.')
@@ -162,6 +173,35 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
       setDefaultsSaved(false)
     } finally {
       setDefaultsBusy(false)
+    }
+  }
+
+  async function saveLlm(): Promise<void> {
+    setLlmBusy(true)
+    setLlmSaved(false)
+    try {
+      await window.av5.settings.set({
+        llm: { baseUrl: llmBaseUrl, model: llmModel }
+      })
+      setLlmSaved(true)
+    } catch {
+      setLlmSaved(false)
+    } finally {
+      setLlmBusy(false)
+    }
+  }
+
+  async function testLlm(): Promise<void> {
+    setLlmTesting(true)
+    setLlmResult(null)
+    try {
+      // Persist baseUrl/model first so the test uses what's on screen.
+      await window.av5.settings.set({ llm: { baseUrl: llmBaseUrl, model: llmModel } })
+      setLlmResult(await window.av5.llm.test())
+    } catch {
+      setLlmResult({ ok: false, reason: 'Something went wrong running the test.' })
+    } finally {
+      setLlmTesting(false)
     }
   }
 
@@ -420,6 +460,83 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
               {defaultsBusy ? 'Saving…' : 'Save defaults'}
             </button>
             {defaultsSaved && <span className="text-sm text-status-ready">Saved</span>}
+          </div>
+        </section>
+
+        {/* LLM (OpenAGENTIC) */}
+        <section className="mb-8 rounded-lg border border-border bg-surface-elevated p-6">
+          <h2 className="text-xl font-medium">Script AI (OpenAgentic)</h2>
+          <p className="mt-1 text-sm text-text-muted">
+            Where scripts are generated. The API key is set above; these point the
+            app at the right endpoint and model.
+          </p>
+
+          <div className="mt-5 flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium uppercase tracking-[0.04em] text-text-muted">
+                Base URL
+              </label>
+              <input
+                value={llmBaseUrl}
+                placeholder="https://api.openagentic.com/v1"
+                onChange={(e) => {
+                  setLlmBaseUrl(e.target.value)
+                  setLlmSaved(false)
+                  setLlmResult(null)
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2.5 font-mono text-sm focus:border-accent focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium uppercase tracking-[0.04em] text-text-muted">
+                Model
+              </label>
+              <input
+                value={llmModel}
+                placeholder="gpt-4o-mini"
+                onChange={(e) => {
+                  setLlmModel(e.target.value)
+                  setLlmSaved(false)
+                  setLlmResult(null)
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2.5 font-mono text-sm focus:border-accent focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="mt-5 flex items-center gap-4">
+            <button
+              type="button"
+              disabled={llmBusy}
+              onClick={() => void saveLlm()}
+              className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {llmBusy ? 'Saving…' : 'Save'}
+            </button>
+            <button
+              type="button"
+              disabled={llmTesting}
+              onClick={() => void testLlm()}
+              className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {llmTesting ? 'Testing…' : 'Test connection'}
+            </button>
+            {llmSaved && <span className="text-sm text-status-ready">Saved</span>}
+            {llmResult && (
+              <span
+                className={`flex items-center gap-2 text-sm ${
+                  llmResult.ok ? 'text-status-ready' : 'text-danger'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-pill ${
+                    llmResult.ok ? 'bg-status-ready' : 'bg-danger'
+                  }`}
+                  aria-hidden="true"
+                />
+                {llmResult.ok ? llmResult.note : llmResult.reason}
+              </span>
+            )}
           </div>
         </section>
       </main>

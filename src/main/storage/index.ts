@@ -20,6 +20,11 @@ const SETTINGS_DEFAULTS: Omit<AppSettings, 'createdAt' | 'updatedAt'> = {
   obs: {
     host: '127.0.0.1',
     port: 4455
+  },
+  llm: {
+    // OpenAI-compatible default; point at the real OpenAgentic endpoint here.
+    baseUrl: 'https://api.openagentic.com/v1',
+    model: 'gpt-4o-mini'
   }
 }
 
@@ -42,6 +47,10 @@ function normalize(raw: unknown): AppSettings {
     string,
     unknown
   >
+  const llm = (obj.llm && typeof obj.llm === 'object' ? obj.llm : {}) as Record<
+    string,
+    unknown
+  >
   const port = Number(obs.port)
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -56,6 +65,16 @@ function normalize(raw: unknown): AppSettings {
           ? obs.host.trim()
           : SETTINGS_DEFAULTS.obs.host,
       port: Number.isInteger(port) && port > 0 && port <= 65535 ? port : SETTINGS_DEFAULTS.obs.port
+    },
+    llm: {
+      baseUrl:
+        typeof llm.baseUrl === 'string' && llm.baseUrl.trim().length > 0
+          ? llm.baseUrl.trim()
+          : SETTINGS_DEFAULTS.llm.baseUrl,
+      model:
+        typeof llm.model === 'string' && llm.model.trim().length > 0
+          ? llm.model.trim()
+          : SETTINGS_DEFAULTS.llm.model
     },
     createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : nowIso(),
     updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : nowIso()
@@ -117,6 +136,14 @@ export async function updateSettings(patch: AppSettingsPatch): Promise<AppSettin
       const p = Number(patch.obs.port)
       if (Number.isInteger(p) && p > 0 && p <= 65535) {
         next.obs.port = p
+      }
+    }
+    if (patch.llm && typeof patch.llm === 'object') {
+      if (typeof patch.llm.baseUrl === 'string' && patch.llm.baseUrl.trim().length > 0) {
+        next.llm.baseUrl = patch.llm.baseUrl.trim()
+      }
+      if (typeof patch.llm.model === 'string' && patch.llm.model.trim().length > 0) {
+        next.llm.model = patch.llm.model.trim()
       }
     }
   }

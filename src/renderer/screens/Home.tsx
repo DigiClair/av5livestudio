@@ -3,21 +3,26 @@ import PipelineStepper from '../components/PipelineStepper'
 interface HomeProps {
   onOpenSettings: () => void
   onOpenProducts: () => void
+  onOpenScripts: () => void
 }
 
 /**
  * Home screen.
  *
  * Establishes the app's identity and spine: the persistent pipeline stepper,
- * the app title, and an empty state. The primary action opens the Product
- * Library (the first pipeline stage). Settings sits in the chrome.
+ * the app title, and entry points. Product and Script stages are live, so their
+ * stepper nodes navigate; Settings sits in the chrome.
  */
-function Home({ onOpenSettings, onOpenProducts }: HomeProps): JSX.Element {
+function Home({ onOpenSettings, onOpenProducts, onOpenScripts }: HomeProps): JSX.Element {
   return (
     <div className="flex h-full flex-col bg-bg text-text-primary">
       <div className="flex items-center justify-between border-b border-border-subtle pr-10">
         <div className="flex-1">
-          <PipelineStepper onProductClick={onOpenProducts} />
+          <PipelineStepper
+            active="product"
+            onProductClick={onOpenProducts}
+            onScriptClick={onOpenScripts}
+          />
         </div>
         <button
           type="button"
@@ -42,18 +47,27 @@ function Home({ onOpenSettings, onOpenProducts }: HomeProps): JSX.Element {
           <div className="flex flex-col items-center gap-5 rounded-lg border border-border-subtle bg-surface px-12 py-16 text-center">
             <div>
               <p className="text-lg text-text-secondary">Start with your products.</p>
-              <p className="mt-1 max-w-sm text-sm text-text-muted">
+              <p className="mt-1 max-w-md text-sm text-text-muted">
                 Every broadcast begins from product knowledge. Add your Avenys
-                skincare products, then build a script from them.
+                skincare products, then generate a live-selling script from them.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenProducts}
-              className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover"
-            >
-              Open Product Library
-            </button>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={onOpenProducts}
+                className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover"
+              >
+                Open Product Library
+              </button>
+              <button
+                type="button"
+                onClick={onOpenScripts}
+                className="rounded-md bg-surface-elevated px-5 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              >
+                Scripts
+              </button>
+            </div>
           </div>
         </section>
       </main>

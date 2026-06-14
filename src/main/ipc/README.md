@@ -24,6 +24,12 @@ Rules:
 | `av5:products:get`  | `products.get(id)`    | `string`              | `Product \| null`   |
 | `av5:products:save` | `products.save(input)`| `ProductInput`        | `Product`           |
 | `av5:products:delete`| `products.delete(id)`| `string`              | `void`              |
+| `av5:scripts:list`  | `scripts.list()`      | —                     | `ScriptSummary[]`   |
+| `av5:scripts:get`   | `scripts.get(id)`     | `string`              | `Script \| null`    |
+| `av5:scripts:save`  | `scripts.save(input)` | `ScriptInput`         | `Script`            |
+| `av5:scripts:delete`| `scripts.delete(id)`  | `string`              | `void`              |
+| `av5:scripts:generate`| `scripts.generate(p)`| `ScriptGenerateParams`| `Script`           |
+| `av5:llm:test`      | `llm.test()`          | —                     | `LlmTestResult`     |
 
 Shapes live in `/types/index.ts`. The OBS password is a **secret**
 (`SecretName = 'obsPassword'`) and is stored in the Keychain, never in
@@ -40,3 +46,13 @@ spends no credits. Voice/avatar generation via WaveSpeed is deferred to Phase
 overwrite). This is plain product knowledge — no secrets. The `name` field is
 required on save; the server generates the `id` on create and stamps
 `schemaVersion` / `createdAt` / `updatedAt`.
+
+`av5:scripts:*` stores one JSON file per script under
+`userData/scripts/<id>.json` (same atomic + `.backup` pattern). `scripts.generate`
+loads the product, builds the claim-safe prompt (`ai/prompts/scriptPrompt.ts`),
+calls OpenAgentic via `ai/llm.ts`, and saves a `'generated'` script.
+
+`av5:llm:*` — the OpenAgentic key is read **only in main** from the Keychain,
+never returned to the renderer or logged. The non-secret LLM `baseUrl` and
+`model` live in `settings.json` and are editable in Settings. `llm.test` makes a
+tiny 1-token chat-completions call to confirm key + endpoint + model work.

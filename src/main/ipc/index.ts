@@ -3,6 +3,8 @@ import type {
   AppSettingsPatch,
   ObsTestParams,
   ProductInput,
+  ScriptGenerateParams,
+  ScriptInput,
   SecretName
 } from '../../../types'
 import { getAllStatuses, setSecret, deleteSecret } from '../keychain'
@@ -15,6 +17,14 @@ import {
   saveProduct,
   deleteProduct
 } from '../storage/products'
+import {
+  listScripts,
+  getScript,
+  saveScript,
+  deleteScript
+} from '../storage/scripts'
+import { generateScript } from '../ai/generate'
+import { testLlm, LlmError } from '../ai/llm'
 
 /**
  * IPC registration (Context/04 §3 + §4).
@@ -39,6 +49,12 @@ import {
  *   av5:products:get    (id) -> Product | null
  *   av5:products:save   (input) -> Product
  *   av5:products:delete (id) -> void
+ *   av5:scripts:list    -> ScriptSummary[]
+ *   av5:scripts:get     (id) -> Script | null
+ *   av5:scripts:save    (input) -> Script
+ *   av5:scripts:delete  (id) -> void
+ *   av5:scripts:generate (params) -> Script
+ *   av5:llm:test        -> LlmTestResult
  */
 
 const VALID_SECRETS: readonly SecretName[] = [
@@ -112,5 +128,40 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('av5:products:delete', async (_event, id: unknown) => {
     if (typeof id !== 'string') throw new Error('Invalid product id.')
     await deleteProduct(id)
+  })
+
+  // --- Scripts (live-selling scripts; plain JSON, no secrets) ------------
+  ipcMain.handle('av5:scripts:list', async () => {
+    return listScripts()
+  })
+
+  ipcMain.handle('av5:scripts:get', async (_event, id: unknown) => {
+    if (typeof id !== 'string') throw new Error('Invalid script id.')
+    return getScript(id)
+  })
+
+  ipcMain.handle('av5:scripts:save', async (_event, input: ScriptInput) => {
+    return saveScript(input ?? {})
+  })
+
+  ipcMain.handle('av5:scripts:delete', async (_event, id: unknown) => {
+    if (typeof id !== 'string') throw new Error('Invalid script id.')
+    await deleteScript(id)
+  })
+
+  // --- Script generation (OpenAgentic; key read in main only) ------------
+  ipcMain.handle('av5:scripts:generate', async (_event, params: ScriptGenerateParams) => {
+    try {
+      return await generateScript(params)
+    } catch (error) {
+      // Surface friendly LLM messages; wrap anything else generically.
+      if (error instanceof LlmError) throw new Error(error.message)
+      throw new Error('Could not generate the script. Please try again.')
+    }
+  })
+
+  // --- LLM connectivity check --------------------------------------------
+  ipcMain.handle('av5:llm:test', async () => {
+    return testLlm()
   })
 }

@@ -31,6 +31,15 @@ export interface AppSettings {
     host: string
     port: number
   }
+  /**
+   * OpenAgentic LLM connection (non-secret). The API key is NOT here — it lives
+   * only in the Keychain. baseUrl/model are configurable so we can point at the
+   * real OpenAgentic endpoint without code changes.
+   */
+  llm: {
+    baseUrl: string
+    model: string
+  }
   createdAt: string
   updatedAt: string
 }
@@ -42,6 +51,10 @@ export interface AppSettingsPatch {
   obs?: {
     host?: string
     port?: number
+  }
+  llm?: {
+    baseUrl?: string
+    model?: string
   }
 }
 
@@ -174,6 +187,106 @@ export interface ProductSummary {
   updatedAt: string
 }
 
+/* ------------------------------------------------------------------ */
+/* Script generation (Phase 1.3 — Context/01 §5)                      */
+/* ------------------------------------------------------------------ */
+
+/** Live-selling script section types (Context/01 §5). */
+export type SectionType =
+  | 'welcome'
+  | 'intro'
+  | 'benefit'
+  | 'proof'
+  | 'objection'
+  | 'faq'
+  | 'offer'
+  | 'cta'
+  | 'transition'
+  | 'closing'
+
+/** Script lifecycle status; gates downstream phases (voice/avatar/live). */
+export type ScriptStatus =
+  | 'draft'
+  | 'generated'
+  | 'voice_ready'
+  | 'avatar_ready'
+  | 'live_ready'
+
+/** One spoken section of a script. */
+export interface ScriptSection {
+  id: string
+  type: SectionType
+  title: string
+  spokenText: string
+  visualCue?: string
+  order: number
+}
+
+/**
+ * One live-selling script, generated from a product and then editable.
+ * Stored as one JSON file per id under userData/scripts/.
+ */
+export interface Script {
+  id: string
+  name: string
+  productId: string
+  language: AppLanguage
+  voiceId?: string
+  speed?: number
+  avatarId?: string
+  status: ScriptStatus
+  sections: ScriptSection[]
+  schemaVersion: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** What the renderer sends to save a script (create if no id, else update). */
+export interface ScriptInput {
+  id?: string
+  name?: string
+  productId?: string
+  language?: AppLanguage
+  voiceId?: string
+  speed?: number
+  avatarId?: string
+  status?: ScriptStatus
+  sections?: Array<{
+    id?: string
+    type: SectionType
+    title?: string
+    spokenText?: string
+    visualCue?: string
+    order?: number
+  }>
+}
+
+/** Lightweight shape for a scripts list. */
+export interface ScriptSummary {
+  id: string
+  name: string
+  productId: string
+  language: AppLanguage
+  status: ScriptStatus
+  sectionCount: number
+  updatedAt: string
+}
+
+/** Parameters for generating a script via OpenAgentic. */
+export interface ScriptGenerateParams {
+  productId: string
+  sectionTypes: SectionType[]
+  language: AppLanguage
+  toneNote?: string
+}
+
+/**
+ * Result of the OpenAgentic key/endpoint check (av5.llm.test).
+ *   - { ok: true }            the key + baseUrl + model produced a valid response.
+ *   - { ok: false, reason }   plain-language failure (no key, bad key, network).
+ */
+export type LlmTestResult = { ok: true; note: string } | { ok: false; reason: string }
+
 /**
  * The typed surface exposed to the renderer as window.av5. Every method maps to
  * one named ipcRenderer.invoke channel with a matching ipcMain.handle in main.
@@ -200,5 +313,16 @@ export interface Av5Bridge {
     get(id: string): Promise<Product | null>
     save(product: ProductInput): Promise<Product>
     delete(id: string): Promise<void>
+  }
+  scripts: {
+    list(): Promise<ScriptSummary[]>
+    get(id: string): Promise<Script | null>
+    save(input: ScriptInput): Promise<Script>
+    delete(id: string): Promise<void>
+    generate(params: ScriptGenerateParams): Promise<Script>
+  }
+  llm: {
+    /** Cheap check that the OpenAgentic key + baseUrl + model are usable. */
+    test(): Promise<LlmTestResult>
   }
 }

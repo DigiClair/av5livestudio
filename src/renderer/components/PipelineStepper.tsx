@@ -1,31 +1,29 @@
 /**
  * PipelineStepper — the persistent spine of the app (Context/09 "Layout").
  *
- * Shows the six stages in order and marks the first ("Product") as active.
- * Cross-stage gating is not built yet; the only interactive node is the active
- * one, which (when a handler is supplied) navigates to that stage's screen.
+ * Shows the six stages in order. The `active` prop marks which stage the
+ * current screen represents; stages with a click handler are navigable. Stages
+ * without a handler render inert (locked look) until their feature exists.
  */
 
 type StepState = 'active' | 'complete' | 'locked'
 
-interface Step {
-  readonly id: string
-  readonly label: string
-  readonly state: StepState
-}
+type StageId = 'product' | 'script' | 'voice' | 'avatar' | 'studio' | 'live'
 
 interface PipelineStepperProps {
-  /** Optional handler for the active "Product" stage node. */
+  /** Which stage the current screen is. Defaults to 'product'. */
+  active?: StageId
   onProductClick?: () => void
+  onScriptClick?: () => void
 }
 
-const STEPS: readonly Step[] = [
-  { id: 'product', label: 'Product', state: 'active' },
-  { id: 'script', label: 'Script', state: 'locked' },
-  { id: 'voice', label: 'Voice', state: 'locked' },
-  { id: 'avatar', label: 'Avatar', state: 'locked' },
-  { id: 'studio', label: 'Studio', state: 'locked' },
-  { id: 'live', label: 'Live', state: 'locked' }
+const STEPS: ReadonlyArray<{ id: StageId; label: string }> = [
+  { id: 'product', label: 'Product' },
+  { id: 'script', label: 'Script' },
+  { id: 'voice', label: 'Voice' },
+  { id: 'avatar', label: 'Avatar' },
+  { id: 'studio', label: 'Studio' },
+  { id: 'live', label: 'Live' }
 ]
 
 function nodeClasses(state: StepState): string {
@@ -45,27 +43,38 @@ function labelClasses(state: StepState): string {
   return state === 'active' ? 'text-text-primary' : 'text-text-faint'
 }
 
-function PipelineStepper({ onProductClick }: PipelineStepperProps): JSX.Element {
+function PipelineStepper({
+  active = 'product',
+  onProductClick,
+  onScriptClick
+}: PipelineStepperProps): JSX.Element {
+  const handlers: Partial<Record<StageId, (() => void) | undefined>> = {
+    product: onProductClick,
+    script: onScriptClick
+  }
+
   return (
     <nav
       aria-label="Broadcast pipeline"
       className="flex items-center gap-3 border-b border-border-subtle px-10 py-5"
     >
       {STEPS.map((step, index) => {
-        const clickable = step.id === 'product' && Boolean(onProductClick)
+        const state: StepState = step.id === active ? 'active' : 'locked'
+        const handler = handlers[step.id]
+        const clickable = Boolean(handler)
         const node = (
           <div className="flex items-center gap-2.5">
             <span
-              aria-current={step.state === 'active' ? 'step' : undefined}
+              aria-current={state === 'active' ? 'step' : undefined}
               className={`flex h-7 min-w-7 items-center justify-center rounded-pill px-2.5 font-mono text-[0.8125rem] ${nodeClasses(
-                step.state
+                state
               )}`}
             >
               {index + 1}
             </span>
             <span
               className={`text-xs font-medium uppercase tracking-[0.04em] ${labelClasses(
-                step.state
+                state
               )}`}
             >
               {step.label}
@@ -77,7 +86,7 @@ function PipelineStepper({ onProductClick }: PipelineStepperProps): JSX.Element 
             {clickable ? (
               <button
                 type="button"
-                onClick={onProductClick}
+                onClick={handler}
                 className="rounded-md transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {node}
@@ -96,4 +105,3 @@ function PipelineStepper({ onProductClick }: PipelineStepperProps): JSX.Element 
 }
 
 export default PipelineStepper
-

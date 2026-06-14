@@ -3,11 +3,16 @@ import type {
   AppSettings,
   AppSettingsPatch,
   Av5Bridge,
+  LlmTestResult,
   ObsTestParams,
   ObsTestResult,
   Product,
   ProductInput,
   ProductSummary,
+  Script,
+  ScriptGenerateParams,
+  ScriptInput,
+  ScriptSummary,
   SecretName,
   SecretStatusMap,
   WaveSpeedTestResult
@@ -50,6 +55,19 @@ const av5: Av5Bridge = {
     save: (product: ProductInput): Promise<Product> =>
       ipcRenderer.invoke('av5:products:save', product),
     delete: (id: string): Promise<void> => ipcRenderer.invoke('av5:products:delete', id)
+  },
+  scripts: {
+    list: (): Promise<ScriptSummary[]> => ipcRenderer.invoke('av5:scripts:list'),
+    get: (id: string): Promise<Script | null> =>
+      ipcRenderer.invoke('av5:scripts:get', id),
+    save: (input: ScriptInput): Promise<Script> =>
+      ipcRenderer.invoke('av5:scripts:save', input),
+    delete: (id: string): Promise<void> => ipcRenderer.invoke('av5:scripts:delete', id),
+    generate: (params: ScriptGenerateParams): Promise<Script> =>
+      ipcRenderer.invoke('av5:scripts:generate', params)
+  },
+  llm: {
+    test: (): Promise<LlmTestResult> => ipcRenderer.invoke('av5:llm:test')
   }
 }
 
