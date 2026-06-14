@@ -1,15 +1,42 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  AppSettings,
+  AppSettingsPatch,
+  Av5Bridge,
+  ObsTestParams,
+  ObsTestResult,
+  SecretName,
+  SecretStatusMap
+} from '../../types'
 
 /**
  * The typed bridge between the renderer (UI) and the main process.
  *
- * Phase 1.0: intentionally EMPTY. No privileged methods exist yet. Future
- * phases (settings/keychain, storage, OBS, AI) add named, typed methods here,
- * each backed by a main-process IPC handler. The renderer must never touch
- * Node, fs, the Keychain, or any API SDK directly — everything flows through
- * this bridge.
+ * Each method is a thin wrapper over a named ipcRenderer.invoke channel with a
+ * matching ipcMain.handle in src/main/ipc. The renderer must never touch Node,
+ * fs, the Keychain, or any API SDK directly — everything flows through here.
+ *
+ * Security note: the key methods can only SET or CLEAR a secret and read its
+ * STATUS. There is deliberately no method to read a secret value back.
  */
-const av5 = {} as const
+const av5: Av5Bridge = {
+  settings: {
+    get: (): Promise<AppSettings> => ipcRenderer.invoke('av5:settings:get'),
+    set: (patch: AppSettingsPatch): Promise<AppSettings> =>
+      ipcRenderer.invoke('av5:settings:set', patch)
+  },
+  keys: {
+    status: (): Promise<SecretStatusMap> => ipcRenderer.invoke('av5:keys:status'),
+    set: (name: SecretName, value: string): Promise<SecretStatusMap> =>
+      ipcRenderer.invoke('av5:keys:set', name, value),
+    clear: (name: SecretName): Promise<SecretStatusMap> =>
+      ipcRenderer.invoke('av5:keys:clear', name)
+  },
+  obs: {
+    test: (params: ObsTestParams): Promise<ObsTestResult> =>
+      ipcRenderer.invoke('av5:obs:test', params)
+  }
+}
 
 if (process.contextIsolated) {
   try {

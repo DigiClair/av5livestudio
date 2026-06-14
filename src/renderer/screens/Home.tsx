@@ -1,15 +1,31 @@
 import PipelineStepper from '../components/PipelineStepper'
 
+interface HomeProps {
+  onOpenSettings: () => void
+}
+
 /**
- * Home screen — Phase 1.0.
+ * Home screen.
  *
  * Establishes the app's identity and spine: the persistent pipeline stepper,
- * the app title, and an empty state. No live-room data or navigation yet.
+ * the app title, and an empty state. Phase 1.1 adds a Settings entry point in
+ * the chrome. No live-room data or stage navigation yet.
  */
-function Home(): JSX.Element {
+function Home({ onOpenSettings }: HomeProps): JSX.Element {
   return (
     <div className="flex h-full flex-col bg-bg text-text-primary">
-      <PipelineStepper />
+      <div className="flex items-center justify-between border-b border-border-subtle pr-10">
+        <div className="flex-1">
+          <PipelineStepper />
+        </div>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="rounded-md bg-surface-elevated px-4 py-2 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+        >
+          Settings
+        </button>
+      </div>
 
       <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-10 py-12">
         <header className="mb-12">

@@ -1,11 +1,21 @@
+import { useState } from 'react'
 import Home from './screens/Home'
+import Settings from './screens/Settings'
+
+export type View = 'home' | 'settings'
 
 /**
- * App shell. Phase 1.0 renders only the Home screen. Navigation between
- * pipeline stages is added in later phases (the stepper is visual-only now).
+ * App shell. Phase 1.1 adds a minimal view switch between Home and Settings.
+ * The pipeline stepper stays visual-only; real stage navigation arrives later.
  */
 function App(): JSX.Element {
-  return <Home />
+  const [view, setView] = useState<View>('home')
+
+  return view === 'settings' ? (
+    <Settings onBack={() => setView('home')} />
+  ) : (
+    <Home onOpenSettings={() => setView('settings')} />
+  )
 }
 
 export default App

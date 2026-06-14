@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
+import { registerIpcHandlers } from './ipc'
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -40,6 +41,10 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // Register the typed IPC surface (settings, keys, OBS) before the first
+  // window loads, so the renderer can call window.av5.* immediately.
+  registerIpcHandlers()
+
   createWindow()
 
   app.on('activate', () => {

@@ -18,6 +18,8 @@ build/
 *.pem
 *.key
 secrets.json
+secure/
+*.bin
 
 # Logs
 *.log

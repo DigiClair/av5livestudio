@@ -1,11 +1,10 @@
 /**
  * Ambient type for the preload bridge exposed on the renderer's window.
  *
- * Phase 1.0: the bridge is empty. As methods are added in src/preload/index.ts,
- * mirror their signatures here so the renderer gets full type-checking on
- * window.av5.*.
+ * The real shape lives in /types/index.ts (Av5Bridge) so main, preload, and
+ * renderer all share one definition. This file just attaches it to window.
  */
-export interface Av5Bridge {}
+import type { Av5Bridge } from '../../types'
 
 declare global {
   interface Window {
