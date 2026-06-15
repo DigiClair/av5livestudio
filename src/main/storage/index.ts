@@ -1,17 +1,36 @@
 import { app } from 'electron'
 import { promises as fs } from 'fs'
 import { join } from 'path'
-import type { AppSettings, AppSettingsPatch, AppLanguage } from '../../../types'
+import type {
+  AppSettings,
+  AppSettingsPatch,
+  AppLanguage,
+  VoiceProvider
+} from '../../../types'
 
 /**
  * Non-secret settings storage (Context/04 §5).
  *
- * Persists settings.json under ~/Library/Application Support/AV5LiveStudio/.
- * Writes are atomic (temp file -> rename). Secrets are NEVER stored here — the
- * OBS password and API keys live only in the Keychain (see ../keychain).
+ * Persists settings.json under userData. Writes are atomic (temp file ->
+ * rename). Secrets are NEVER stored here — the OBS password and API keys live
+ * only in the Keychain (see ../keychain).
+ *
+ * Phase 1.4A: voice provider switched from MiMo to ElevenLabs/WaveSpeed. The
+ * normalize() function silently migrates older settings (drops voice.mimo.*,
+ * fills in voice.elevenlabs.* / voice.wavespeed.* defaults). Schema bumped 2->3.
  */
 
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 3
+
+const VALID_VOICE_PROVIDERS: readonly VoiceProvider[] = ['elevenlabs', 'wavespeed']
+
+/** Models we accept for the ElevenLabs picker. Conservative allow-list. */
+const VALID_ELEVENLABS_MODELS: readonly string[] = [
+  'eleven_multilingual_v2',
+  'eleven_turbo_v2_5',
+  'eleven_turbo_v2',
+  'eleven_monolingual_v1'
+]
 
 const SETTINGS_DEFAULTS: Omit<AppSettings, 'createdAt' | 'updatedAt'> = {
   schemaVersion: SCHEMA_VERSION,
@@ -25,6 +44,18 @@ const SETTINGS_DEFAULTS: Omit<AppSettings, 'createdAt' | 'updatedAt'> = {
     // OpenAI-compatible default; point at the real OpenAgentic endpoint here.
     baseUrl: 'https://api.openagentic.com/v1',
     model: 'gpt-4o-mini'
+  },
+  voice: {
+    provider: 'elevenlabs',
+    elevenlabs: {
+      voiceId: '',
+      voiceName: '',
+      modelId: 'eleven_multilingual_v2'
+    },
+    wavespeed: {
+      model: '',
+      voiceId: ''
+    }
   }
 }
 
@@ -40,6 +71,20 @@ function isLanguage(value: unknown): value is AppLanguage {
   return value === 'en' || value === 'ms'
 }
 
+function isVoiceProvider(v: unknown): v is VoiceProvider {
+  return VALID_VOICE_PROVIDERS.includes(v as VoiceProvider)
+}
+
+function isElevenLabsModel(v: unknown): v is string {
+  return typeof v === 'string' && VALID_ELEVENLABS_MODELS.includes(v)
+}
+
+function trimmedString(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const t = v.trim()
+  return t.length > 0 ? t : null
+}
+
 /** Coerce arbitrary parsed JSON into a valid AppSettings, filling gaps. */
 function normalize(raw: unknown): AppSettings {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -51,6 +96,17 @@ function normalize(raw: unknown): AppSettings {
     string,
     unknown
   >
+  const voice = (obj.voice && typeof obj.voice === 'object' ? obj.voice : {}) as Record<
+    string,
+    unknown
+  >
+  const eleven = (voice.elevenlabs && typeof voice.elevenlabs === 'object'
+    ? voice.elevenlabs
+    : {}) as Record<string, unknown>
+  const wave = (voice.wavespeed && typeof voice.wavespeed === 'object'
+    ? voice.wavespeed
+    : {}) as Record<string, unknown>
+
   const port = Number(obs.port)
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -75,6 +131,25 @@ function normalize(raw: unknown): AppSettings {
         typeof llm.model === 'string' && llm.model.trim().length > 0
           ? llm.model.trim()
           : SETTINGS_DEFAULTS.llm.model
+    },
+    voice: {
+      provider: isVoiceProvider(voice.provider)
+        ? voice.provider
+        : SETTINGS_DEFAULTS.voice.provider,
+      elevenlabs: {
+        voiceId: trimmedString(eleven.voiceId) ?? SETTINGS_DEFAULTS.voice.elevenlabs.voiceId,
+        voiceName:
+          typeof eleven.voiceName === 'string'
+            ? eleven.voiceName
+            : SETTINGS_DEFAULTS.voice.elevenlabs.voiceName,
+        modelId: isElevenLabsModel(eleven.modelId)
+          ? eleven.modelId
+          : SETTINGS_DEFAULTS.voice.elevenlabs.modelId
+      },
+      wavespeed: {
+        model: trimmedString(wave.model) ?? SETTINGS_DEFAULTS.voice.wavespeed.model,
+        voiceId: trimmedString(wave.voiceId) ?? SETTINGS_DEFAULTS.voice.wavespeed.voiceId
+      }
     },
     createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : nowIso(),
     updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : nowIso()
@@ -144,6 +219,33 @@ export async function updateSettings(patch: AppSettingsPatch): Promise<AppSettin
       }
       if (typeof patch.llm.model === 'string' && patch.llm.model.trim().length > 0) {
         next.llm.model = patch.llm.model.trim()
+      }
+    }
+    if (patch.voice && typeof patch.voice === 'object') {
+      if (isVoiceProvider(patch.voice.provider)) {
+        next.voice.provider = patch.voice.provider
+      }
+      const elevenPatch = patch.voice.elevenlabs
+      if (elevenPatch && typeof elevenPatch === 'object') {
+        if (typeof elevenPatch.voiceId === 'string') {
+          // Allow empty string to clear the selection.
+          next.voice.elevenlabs.voiceId = elevenPatch.voiceId.trim()
+        }
+        if (typeof elevenPatch.voiceName === 'string') {
+          next.voice.elevenlabs.voiceName = elevenPatch.voiceName
+        }
+        if (isElevenLabsModel(elevenPatch.modelId)) {
+          next.voice.elevenlabs.modelId = elevenPatch.modelId
+        }
+      }
+      const wavePatch = patch.voice.wavespeed
+      if (wavePatch && typeof wavePatch === 'object') {
+        if (typeof wavePatch.model === 'string') {
+          next.voice.wavespeed.model = wavePatch.model.trim()
+        }
+        if (typeof wavePatch.voiceId === 'string') {
+          next.voice.wavespeed.voiceId = wavePatch.voiceId.trim()
+        }
       }
     }
   }

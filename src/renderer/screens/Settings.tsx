@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react'
 import type {
   AppLanguage,
   ApiKeyName,
+  ElevenLabsVoiceEntry,
   LlmTestResult,
   ObsTestResult,
   SecretName,
   SecretStatusMap,
+  VoiceProvider,
+  VoiceTestResult,
   WaveSpeedTestResult
 } from '../../../types'
 
@@ -13,9 +16,12 @@ interface SettingsProps {
   onBack: () => void
 }
 
+/**
+ * The API Keys section hosts script + avatar + aggregator keys only.
+ * ElevenLabs lives in the Voice & Audio group below.
+ */
 const API_KEYS: ReadonlyArray<{ name: ApiKeyName; label: string; hint: string }> = [
-  { name: 'openagentic', label: 'OpenAgentic', hint: 'Script writing & translation' },
-  { name: 'elevenlabs', label: 'ElevenLabs', hint: 'Voice / text-to-speech' },
+  { name: 'openagentic', label: 'Script LLM', hint: 'OpenAI-compatible (e.g. MiMo, OpenAgentic)' },
   { name: 'heygen', label: 'HeyGen', hint: 'AI avatar' },
   { name: 'wavespeed', label: 'WaveSpeed', hint: 'Aggregator — alternative voice & avatar models' }
 ]
@@ -28,6 +34,14 @@ const EMPTY_STATUS: SecretStatusMap = {
   obsPassword: 'unset'
 }
 
+/** Models offered in the ElevenLabs picker (mirrors VALID_ELEVENLABS_MODELS). */
+const ELEVENLABS_MODELS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'eleven_multilingual_v2', label: 'eleven_multilingual_v2 (recommended; supports Malay)' },
+  { id: 'eleven_turbo_v2_5', label: 'eleven_turbo_v2_5 (faster, lower latency)' },
+  { id: 'eleven_turbo_v2', label: 'eleven_turbo_v2' },
+  { id: 'eleven_monolingual_v1', label: 'eleven_monolingual_v1 (English only)' }
+]
+
 function Settings({ onBack }: SettingsProps): JSX.Element {
   const [status, setStatus] = useState<SecretStatusMap>(EMPTY_STATUS)
   const [drafts, setDrafts] = useState<Record<ApiKeyName, string>>({
@@ -38,6 +52,19 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
   })
   const [keyBusy, setKeyBusy] = useState<SecretName | null>(null)
   const [keyError, setKeyError] = useState<string | null>(null)
+
+  // Voice & Audio (Phase 1.4A) — non-secret settings.
+  const [voiceProvider, setVoiceProvider] = useState<VoiceProvider>('elevenlabs')
+  const [elevenVoiceId, setElevenVoiceId] = useState<string>('')
+  const [elevenVoiceName, setElevenVoiceName] = useState<string>('')
+  const [elevenModelId, setElevenModelId] = useState<string>('eleven_multilingual_v2')
+  const [voiceList, setVoiceList] = useState<ElevenLabsVoiceEntry[]>([])
+  const [voiceListBusy, setVoiceListBusy] = useState(false)
+  const [voiceListError, setVoiceListError] = useState<string | null>(null)
+  const [voiceSaved, setVoiceSaved] = useState(false)
+  const [voiceBusy, setVoiceBusy] = useState(false)
+  const [voiceTesting, setVoiceTesting] = useState(false)
+  const [voiceResult, setVoiceResult] = useState<VoiceTestResult | null>(null)
 
   // WaveSpeed read-only key test (Phase 1.1A).
   const [wsTesting, setWsTesting] = useState(false)
@@ -80,6 +107,10 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
         setObsPort(String(s.obs.port))
         setLlmBaseUrl(s.llm.baseUrl)
         setLlmModel(s.llm.model)
+        setVoiceProvider(s.voice.provider)
+        setElevenVoiceId(s.voice.elevenlabs.voiceId)
+        setElevenVoiceName(s.voice.elevenlabs.voiceName)
+        setElevenModelId(s.voice.elevenlabs.modelId)
         setStatus(keyStatus)
       } catch {
         if (active) setKeyError('Could not load your saved settings.')
@@ -188,6 +219,75 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
       setLlmSaved(false)
     } finally {
       setLlmBusy(false)
+    }
+  }
+
+  async function saveVoiceSettings(): Promise<void> {
+    setVoiceBusy(true)
+    setVoiceSaved(false)
+    setVoiceResult(null)
+    try {
+      await window.av5.settings.set({
+        voice: {
+          provider: voiceProvider,
+          elevenlabs: {
+            voiceId: elevenVoiceId,
+            voiceName: elevenVoiceName,
+            modelId: elevenModelId
+          }
+        }
+      })
+      setVoiceSaved(true)
+    } catch {
+      setVoiceSaved(false)
+    } finally {
+      setVoiceBusy(false)
+    }
+  }
+
+  async function testVoice(): Promise<void> {
+    setVoiceTesting(true)
+    setVoiceResult(null)
+    try {
+      // Persist on-screen provider/voice first so the test reflects what's shown.
+      await window.av5.settings.set({
+        voice: {
+          provider: voiceProvider,
+          elevenlabs: {
+            voiceId: elevenVoiceId,
+            voiceName: elevenVoiceName,
+            modelId: elevenModelId
+          }
+        }
+      })
+      setVoiceResult(await window.av5.voice.test())
+    } catch {
+      setVoiceResult({ ok: false, reason: 'Something went wrong running the test.' })
+    } finally {
+      setVoiceTesting(false)
+    }
+  }
+
+  async function fetchVoices(): Promise<void> {
+    setVoiceListBusy(true)
+    setVoiceListError(null)
+    try {
+      const result = await window.av5.voice.listVoices()
+      if (result.ok) {
+        setVoiceList(result.voices)
+        // If nothing selected yet, pick the first (Malay-capable voices float to top).
+        if (!elevenVoiceId && result.voices.length > 0) {
+          setElevenVoiceId(result.voices[0].voiceId)
+          setElevenVoiceName(result.voices[0].name)
+          setVoiceSaved(false)
+        }
+      } else {
+        setVoiceListError(result.reason ?? 'Could not fetch voices.')
+      }
+    } catch {
+      setVoiceListError('Could not fetch voices.')
+    } finally {
+      setVoiceListBusy(false)
     }
   }
 
@@ -460,6 +560,248 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
               {defaultsBusy ? 'Saving…' : 'Save defaults'}
             </button>
             {defaultsSaved && <span className="text-sm text-status-ready">Saved</span>}
+          </div>
+        </section>
+
+        {/* VOICE & AUDIO (Phase 1.4A) */}
+        <section className="mb-8 rounded-lg border border-border bg-surface-elevated p-6">
+          <h2 className="text-xl font-medium">Voice & Audio</h2>
+          <p className="mt-1 text-sm text-text-muted">
+            Voice provider and TTS settings used when you generate audio for a
+            script section.
+          </p>
+
+          {/* Active provider */}
+          <div className="mt-5 flex flex-col gap-1.5">
+            <label className="text-xs font-medium uppercase tracking-[0.04em] text-text-muted">
+              Active voice provider
+            </label>
+            <select
+              value={voiceProvider}
+              onChange={(e) => {
+                setVoiceProvider(e.target.value as VoiceProvider)
+                setVoiceSaved(false)
+                setVoiceResult(null)
+              }}
+              className="rounded-md border border-border bg-surface px-3 py-2.5 text-sm focus:border-accent focus:outline-none"
+            >
+              <option value="elevenlabs">ElevenLabs (active)</option>
+              <option value="wavespeed">WaveSpeed (key + test only — generation TBD)</option>
+            </select>
+          </div>
+
+          {/* ElevenLabs group */}
+          <div className="mt-7 rounded-md border border-border-subtle bg-surface p-4">
+            <h3 className="text-sm font-semibold uppercase tracking-[0.04em] text-text-muted">
+              ElevenLabs
+            </h3>
+
+            {/* Key row */}
+            {(() => {
+              const isSet = status.elevenlabs === 'set'
+              const busy = keyBusy === 'elevenlabs'
+              return (
+                <div className="mt-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-medium text-text-primary">
+                      API key
+                      <span className="ml-2 text-text-muted">
+                        Stored securely on this Mac (Keychain).
+                      </span>
+                    </label>
+                    <span
+                      className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${
+                        isSet
+                          ? 'bg-status-ready/15 text-status-ready'
+                          : 'bg-surface-elevated text-text-faint'
+                      }`}
+                    >
+                      {isSet ? 'Set' : 'Not set'}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      value={isSet && !drafts.elevenlabs ? '' : drafts.elevenlabs}
+                      placeholder={isSet ? '•••••••••••• (saved)' : 'Enter ElevenLabs key'}
+                      onChange={(e) =>
+                        setDrafts((d) => ({ ...d, elevenlabs: e.target.value }))
+                      }
+                      className="flex-1 rounded-md border border-border bg-surface-elevated px-3 py-2.5 text-sm text-text-primary placeholder:text-text-faint focus:border-accent focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void saveKey('elevenlabs')}
+                      className="rounded-md bg-surface-elevated px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+                    >
+                      {busy ? 'Saving…' : 'Save'}
+                    </button>
+                    {isSet && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void clearKey('elevenlabs')}
+                        className="rounded-md px-3 py-2.5 text-sm text-text-muted transition-colors hover:text-danger disabled:opacity-50"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
+
+            {/* Voice picker */}
+            <div className="mt-5 flex flex-col gap-1.5">
+              <label className="text-xs font-medium uppercase tracking-[0.04em] text-text-muted">
+                Voice
+              </label>
+              <div className="flex gap-2">
+                <select
+                  value={elevenVoiceId}
+                  onChange={(e) => {
+                    const id = e.target.value
+                    setElevenVoiceId(id)
+                    const match = voiceList.find((v) => v.voiceId === id)
+                    setElevenVoiceName(match?.name ?? '')
+                    setVoiceSaved(false)
+                  }}
+                  disabled={voiceList.length === 0}
+                  className="flex-1 rounded-md border border-border bg-surface-elevated px-3 py-2.5 text-sm focus:border-accent focus:outline-none disabled:opacity-50"
+                >
+                  {voiceList.length === 0 && elevenVoiceId && (
+                    <option value={elevenVoiceId}>
+                      {elevenVoiceName || elevenVoiceId} (saved)
+                    </option>
+                  )}
+                  {voiceList.length === 0 && !elevenVoiceId && (
+                    <option value="">— Click "Fetch voices" to load —</option>
+                  )}
+                  {voiceList.map((v) => {
+                    const lang = (v.language ?? '').toLowerCase()
+                    const malayLike = /\b(ms|malay|melayu|id|indonesian|bahasa)\b/.test(lang)
+                    const tag = v.language ? ` · ${v.language}` : ''
+                    const star = malayLike ? '★ ' : ''
+                    return (
+                      <option key={v.voiceId} value={v.voiceId}>
+                        {star}
+                        {v.name}
+                        {tag}
+                      </option>
+                    )
+                  })}
+                </select>
+                <button
+                  type="button"
+                  disabled={voiceListBusy || status.elevenlabs !== 'set'}
+                  onClick={() => void fetchVoices()}
+                  title={
+                    status.elevenlabs === 'set'
+                      ? 'Refresh the voice list from ElevenLabs.'
+                      : 'Save an ElevenLabs key first.'
+                  }
+                  className="rounded-md bg-surface-elevated px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+                >
+                  {voiceListBusy ? 'Fetching…' : voiceList.length === 0 ? 'Fetch voices' : 'Refresh'}
+                </button>
+              </div>
+              {voiceListError && (
+                <p className="text-xs text-danger">{voiceListError}</p>
+              )}
+              {voiceList.length > 0 && (
+                <p className="text-xs text-text-muted">
+                  ★ marks Malay/Indonesian-capable voices (sorted to the top).
+                </p>
+              )}
+            </div>
+
+            {/* Model picker */}
+            <div className="mt-4 flex flex-col gap-1.5">
+              <label className="text-xs font-medium uppercase tracking-[0.04em] text-text-muted">
+                Model
+              </label>
+              <select
+                value={elevenModelId}
+                onChange={(e) => {
+                  setElevenModelId(e.target.value)
+                  setVoiceSaved(false)
+                }}
+                className="rounded-md border border-border bg-surface-elevated px-3 py-2.5 text-sm focus:border-accent focus:outline-none"
+              >
+                {ELEVENLABS_MODELS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* WaveSpeed group */}
+          <div className="mt-5 rounded-md border border-border-subtle bg-surface p-4">
+            <h3 className="text-sm font-semibold uppercase tracking-[0.04em] text-text-muted">
+              WaveSpeed
+            </h3>
+            <p className="mt-2 text-sm text-text-muted">
+              The WaveSpeed key is managed in the API Keys section above. The
+              read-only "Test WaveSpeed" button there confirms the key reaches
+              the API.
+            </p>
+            <p className="mt-2 text-xs text-text-faint">
+              WaveSpeed TTS generation is not yet wired up in this build — use
+              ElevenLabs for now. We'll fold it in as a follow-up once the exact
+              TTS model + parameters are confirmed.
+            </p>
+          </div>
+
+          {/* Save / Test */}
+          <div className="mt-6 flex items-center gap-4">
+            <button
+              type="button"
+              disabled={voiceBusy}
+              onClick={() => void saveVoiceSettings()}
+              className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {voiceBusy ? 'Saving…' : 'Save voice settings'}
+            </button>
+            <button
+              type="button"
+              disabled={
+                voiceTesting ||
+                (voiceProvider === 'elevenlabs' && status.elevenlabs !== 'set') ||
+                (voiceProvider === 'wavespeed' && status.wavespeed !== 'set')
+              }
+              onClick={() => void testVoice()}
+              title={
+                voiceProvider === 'elevenlabs'
+                  ? status.elevenlabs === 'set'
+                    ? 'Probe ElevenLabs (no audio generated, no characters spent).'
+                    : 'Save an ElevenLabs key first.'
+                  : status.wavespeed === 'set'
+                    ? 'Probe WaveSpeed (no credits spent).'
+                    : 'Save a WaveSpeed key first.'
+              }
+              className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {voiceTesting ? 'Testing…' : 'Test connection'}
+            </button>
+            {voiceSaved && <span className="text-sm text-status-ready">Saved</span>}
+            {voiceResult && (
+              <span
+                className={`flex items-center gap-2 text-sm ${
+                  voiceResult.ok ? 'text-status-ready' : 'text-danger'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-pill ${
+                    voiceResult.ok ? 'bg-status-ready' : 'bg-danger'
+                  }`}
+                  aria-hidden="true"
+                />
+                {voiceResult.ok ? voiceResult.note : voiceResult.reason}
+              </span>
+            )}
           </div>
         </section>
 

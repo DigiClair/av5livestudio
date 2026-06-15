@@ -21,6 +21,9 @@ secrets.json
 secure/
 *.bin
 
+# Per-section voice audio (lives under userData; defensive belt+braces — Phase 1.4)
+audio/
+
 # Logs
 *.log
 npm-debug.log*

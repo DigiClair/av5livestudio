@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PipelineStepper from '../components/PipelineStepper'
 import type {
   AppLanguage,
@@ -6,12 +6,74 @@ import type {
   Script,
   ScriptSection,
   ScriptSummary,
-  SectionType
+  SectionType,
+  SectionVoice,
+  VoiceProvider
 } from '../../../types'
 
 interface ScriptEditorProps {
   onBack: () => void
   onOpenProducts: () => void
+  onOpenSettings: () => void
+}
+
+interface VoiceMismatch {
+  level: 'warn' | 'soft'
+  text: string
+}
+
+/**
+ * Build the language/voice mismatch message (Phase 1.4A — provider-aware).
+ *
+ *   ElevenLabs: tag the configured voice using its API language metadata. If
+ *   the script is Bahasa Malaysia and the voice doesn't claim Malay/Indonesian
+ *   (or 'multilingual'), warn. If language metadata isn't available yet
+ *   (operator hasn't fetched the voice list), show a soft note.
+ *
+ *   WaveSpeed: stubbed in 1.4A — always show the soft "preview before live"
+ *   note since we have no language metadata to match against.
+ */
+function buildMismatch(args: {
+  scriptLanguage: AppLanguage
+  provider: VoiceProvider
+  voiceId: string
+  voiceLanguage: string | undefined
+}): VoiceMismatch | null {
+  if (args.provider === 'wavespeed') {
+    return {
+      level: 'soft',
+      text: 'WaveSpeed TTS is not yet wired up — switch to ElevenLabs in Settings to generate audio.'
+    }
+  }
+  // ElevenLabs path.
+  if (!args.voiceId) {
+    return {
+      level: 'soft',
+      text: 'No ElevenLabs voice selected yet — pick one in Settings (Voice & Audio).'
+    }
+  }
+  if (!args.voiceLanguage) {
+    return {
+      level: 'soft',
+      text: 'Voice language not loaded — preview before using on-stream, or refresh voices in Settings.'
+    }
+  }
+  const lang = args.voiceLanguage.toLowerCase()
+  if (args.scriptLanguage === 'ms') {
+    const okMs = /\b(ms|malay|melayu|id|indonesian|bahasa|multi(lingual)?)\b/.test(lang)
+    if (okMs) return null
+    return {
+      level: 'warn',
+      text: `This script is in Bahasa Malaysia but the selected voice (${args.voiceId}) reports language "${args.voiceLanguage}". The generated audio may sound unnatural — preview before using on-stream.`
+    }
+  }
+  // 'en'
+  const okEn = /\b(en|english|us|uk|gb|au|multi(lingual)?)\b/.test(lang)
+  if (okEn) return null
+  return {
+    level: 'warn',
+    text: `This script is in English but the selected voice reports language "${args.voiceLanguage}". The generated audio may sound unnatural — preview before using on-stream.`
+  }
 }
 
 type Mode = 'list' | 'new' | 'edit'
@@ -48,12 +110,24 @@ const STATUS_LABEL: Record<Script['status'], string> = {
   live_ready: 'Ready to Go Live'
 }
 
-function ScriptEditor({ onBack, onOpenProducts }: ScriptEditorProps): JSX.Element {
+function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorProps): JSX.Element {
   const [mode, setMode] = useState<Mode>('list')
   const [scripts, setScripts] = useState<ScriptSummary[]>([])
   const [products, setProducts] = useState<ProductSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
+
+  // Settings-derived defaults (Phase 1.4A — language default; active voice
+  // metadata for the mismatch warning + provider label).
+  const [defaultLanguage, setDefaultLanguage] = useState<AppLanguage>('en')
+  const [activeProvider, setActiveProvider] = useState<VoiceProvider>('elevenlabs')
+  const [activeVoiceId, setActiveVoiceId] = useState<string>('')
+  const [activeVoiceName, setActiveVoiceName] = useState<string>('')
+  const [activeVoiceModel, setActiveVoiceModel] = useState<string>('eleven_multilingual_v2')
+  /** Language tag for the currently selected ElevenLabs voice (if known). */
+  const [activeVoiceLanguage, setActiveVoiceLanguage] = useState<string | undefined>(
+    undefined
+  )
 
   // New-script form.
   const [productId, setProductId] = useState('')
@@ -68,15 +142,30 @@ function ScriptEditor({ onBack, onOpenProducts }: ScriptEditorProps): JSX.Elemen
   const [saving, setSaving] = useState(false)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
 
+  // Voice generation state — keyed by sectionId.
+  const [voiceBusy, setVoiceBusy] = useState<Set<string>>(new Set())
+  const [voiceAllRunning, setVoiceAllRunning] = useState(false)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  // Audio source URLs by sectionId so playback can be triggered from anywhere.
+  const [audioUrls, setAudioUrls] = useState<Record<string, string | null>>({})
+  // Pause-others-on-play registry.
+  const audioRefs = useRef<Map<string, HTMLAudioElement | null>>(new Map())
+
   async function refresh(): Promise<void> {
     setLoading(true)
     try {
-      const [s, p] = await Promise.all([
+      const [s, p, settings] = await Promise.all([
         window.av5.scripts.list(),
-        window.av5.products.list()
+        window.av5.products.list(),
+        window.av5.settings.get()
       ])
       setScripts(s)
       setProducts(p)
+      setDefaultLanguage(settings.language)
+      setActiveProvider(settings.voice.provider)
+      setActiveVoiceId(settings.voice.elevenlabs.voiceId)
+      setActiveVoiceName(settings.voice.elevenlabs.voiceName)
+      setActiveVoiceModel(settings.voice.elevenlabs.modelId)
       setListError(null)
     } catch {
       setListError('Could not load your scripts.')
@@ -92,7 +181,9 @@ function ScriptEditor({ onBack, onOpenProducts }: ScriptEditorProps): JSX.Elemen
   function startNew(): void {
     setGenError(null)
     setProductId(products[0]?.id ?? '')
-    setLanguage('en')
+    // Phase 1.4 fix: honor the Settings default language for new scripts.
+    // Existing scripts keep their saved language (set when openScript loads).
+    setLanguage(defaultLanguage)
     setPicked(DEFAULT_SECTIONS)
     setToneNote('')
     setMode('new')
@@ -126,6 +217,7 @@ function ScriptEditor({ onBack, onOpenProducts }: ScriptEditorProps): JSX.Elemen
       })
       setCurrent(script)
       setMode('edit')
+      await loadAudioUrlsFor(script)
       await refresh()
     } catch (error) {
       setGenError(error instanceof Error ? error.message : 'Could not generate the script.')
@@ -134,16 +226,113 @@ function ScriptEditor({ onBack, onOpenProducts }: ScriptEditorProps): JSX.Elemen
     }
   }
 
+  async function loadAudioUrlsFor(script: Script): Promise<void> {
+    const next: Record<string, string | null> = {}
+    await Promise.all(
+      script.sections.map(async (s) => {
+        if (s.voice?.status === 'ready') {
+          try {
+            const src = await window.av5.voice.audioPath(script.id, s.id)
+            next[s.id] = src.url
+          } catch {
+            next[s.id] = null
+          }
+        } else {
+          next[s.id] = null
+        }
+      })
+    )
+    setAudioUrls(next)
+  }
+
   async function openScript(id: string): Promise<void> {
     try {
       const script = await window.av5.scripts.get(id)
       if (script) {
         setCurrent(script)
         setMode('edit')
+        await loadAudioUrlsFor(script)
       }
     } catch {
       setListError('Could not open that script.')
     }
+  }
+
+  async function refreshCurrent(): Promise<void> {
+    if (!current) return
+    try {
+      const fresh = await window.av5.scripts.get(current.id)
+      if (fresh) {
+        setCurrent(fresh)
+        await loadAudioUrlsFor(fresh)
+      }
+    } catch {
+      /* keep stale state rather than crash the editor */
+    }
+  }
+
+  function pauseOthers(except: string): void {
+    audioRefs.current.forEach((el, key) => {
+      if (key !== except && el && !el.paused) {
+        el.pause()
+      }
+    })
+  }
+
+  async function generateOne(sectionId: string): Promise<void> {
+    if (!current) return
+    setVoiceError(null)
+    setVoiceBusy((prev) => new Set(prev).add(sectionId))
+    try {
+      const result = await window.av5.voice.generate(current.id, sectionId)
+      if (!result.ok && result.message) {
+        setVoiceError(result.message)
+      }
+    } catch (error) {
+      setVoiceError(error instanceof Error ? error.message : 'Could not generate audio.')
+    } finally {
+      setVoiceBusy((prev) => {
+        const next = new Set(prev)
+        next.delete(sectionId)
+        return next
+      })
+      await refreshCurrent()
+      await refresh() // also refresh the list for the aggregate Voice Ready chip
+    }
+  }
+
+  async function generateAllVoice(): Promise<void> {
+    if (!current) return
+    setVoiceError(null)
+    setVoiceAllRunning(true)
+    try {
+      const out = await window.av5.voice.generateAll(current.id)
+      const failures = out.results.filter((r) => !r.ok)
+      if (failures.length > 0) {
+        setVoiceError(
+          `${failures.length} of ${out.results.length} sections failed. ` +
+            (failures[0].message ?? '')
+        )
+      }
+    } catch (error) {
+      setVoiceError(error instanceof Error ? error.message : 'Could not generate audio.')
+    } finally {
+      setVoiceAllRunning(false)
+      await refreshCurrent()
+      await refresh()
+    }
+  }
+
+  async function clearVoice(sectionId: string): Promise<void> {
+    if (!current) return
+    setVoiceError(null)
+    try {
+      await window.av5.voice.clear(current.id, sectionId)
+    } catch (error) {
+      setVoiceError(error instanceof Error ? error.message : 'Could not clear audio.')
+    }
+    await refreshCurrent()
+    await refresh()
   }
 
   async function saveCurrent(): Promise<void> {
@@ -193,7 +382,18 @@ function ScriptEditor({ onBack, onOpenProducts }: ScriptEditorProps): JSX.Elemen
       type,
       title: SECTION_TYPES.find((s) => s.type === type)?.label ?? type,
       spokenText: '',
-      order: current.sections.length
+      order: current.sections.length,
+      voice: {
+        status: 'none',
+        provider: activeProvider,
+        voice: '',
+        model: '',
+        format: 'wav',
+        path: null,
+        durationMs: null,
+        generatedAt: null,
+        error: null
+      }
     }
     setCurrent({ ...current, sections: [...current.sections, newSection] })
   }
@@ -277,6 +477,25 @@ function ScriptEditor({ onBack, onOpenProducts }: ScriptEditorProps): JSX.Elemen
             }}
             dragIndex={dragIndex}
             setDragIndex={setDragIndex}
+            voiceBusy={voiceBusy}
+            voiceAllRunning={voiceAllRunning}
+            voiceError={voiceError}
+            audioUrls={audioUrls}
+            activeProvider={activeProvider}
+            activeVoiceId={activeVoiceId}
+            activeVoiceName={activeVoiceName}
+            activeVoiceModel={activeVoiceModel}
+            activeVoiceLanguage={activeVoiceLanguage}
+            scriptLanguage={current.language}
+            onGenerateOne={(id) => void generateOne(id)}
+            onGenerateAll={() => void generateAllVoice()}
+            onClearVoice={(id) => void clearVoice(id)}
+            onOpenSettings={onOpenSettings}
+            registerAudioRef={(id, el) => {
+              if (el) audioRefs.current.set(id, el)
+              else audioRefs.current.delete(id)
+            }}
+            onAudioPlay={pauseOthers}
           />
         )}
       </main>
@@ -572,7 +791,23 @@ function EditView({
   onSave,
   onBackToList,
   dragIndex,
-  setDragIndex
+  setDragIndex,
+  voiceBusy,
+  voiceAllRunning,
+  voiceError,
+  audioUrls,
+  activeProvider,
+  activeVoiceId,
+  activeVoiceName,
+  activeVoiceModel,
+  activeVoiceLanguage,
+  scriptLanguage,
+  onGenerateOne,
+  onGenerateAll,
+  onClearVoice,
+  onOpenSettings,
+  registerAudioRef,
+  onAudioPlay
 }: {
   script: Script
   productName: string
@@ -587,8 +822,40 @@ function EditView({
   onBackToList: () => void
   dragIndex: number | null
   setDragIndex: (i: number | null) => void
+  voiceBusy: Set<string>
+  voiceAllRunning: boolean
+  voiceError: string | null
+  audioUrls: Record<string, string | null>
+  activeProvider: VoiceProvider
+  activeVoiceId: string
+  activeVoiceName: string
+  activeVoiceModel: string
+  activeVoiceLanguage: string | undefined
+  scriptLanguage: AppLanguage
+  onGenerateOne: (sectionId: string) => void
+  onGenerateAll: () => void
+  onClearVoice: (sectionId: string) => void
+  onOpenSettings: () => void
+  registerAudioRef: (sectionId: string, el: HTMLAudioElement | null) => void
+  onAudioPlay: (sectionId: string) => void
 }): JSX.Element {
   const [addType, setAddType] = useState<SectionType>('benefit')
+
+  const mismatch = buildMismatch({
+    scriptLanguage: scriptLanguage ?? script.language,
+    provider: activeProvider,
+    voiceId: activeVoiceId,
+    voiceLanguage: activeVoiceLanguage
+  })
+  const providerLabel = activeProvider === 'elevenlabs' ? 'ElevenLabs' : 'WaveSpeed'
+  const voiceLabel =
+    activeProvider === 'elevenlabs'
+      ? activeVoiceName || activeVoiceId || '(no voice selected)'
+      : 'WaveSpeed (TBD)'
+  const anyBusy = voiceBusy.size > 0 || voiceAllRunning
+  const sectionTextEmpty = script.sections.every(
+    (s) => (s.spokenText ?? '').trim().length === 0
+  )
 
   return (
     <>
@@ -613,6 +880,55 @@ function EditView({
         </div>
         <StatusChip status={script.status} label={statusLabel} />
       </header>
+
+      {/* Voice mismatch warning (E3) */}
+      {mismatch && (
+        <div
+          className={`mb-4 flex items-start justify-between gap-4 rounded-lg border p-4 ${
+            mismatch.level === 'warn'
+              ? 'border-danger/40 bg-danger/10 text-danger'
+              : 'border-accent/40 bg-accent/10 text-accent'
+          }`}
+        >
+          <p className="text-sm">{mismatch.text}</p>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="shrink-0 rounded-md border border-current px-3 py-1 text-xs font-medium transition-colors hover:bg-current/10"
+          >
+            Change voice
+          </button>
+        </div>
+      )}
+
+      {/* Voice generation toolbar (E2) */}
+      <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-elevated p-4">
+        <div className="text-sm text-text-muted">
+          Voice:{' '}
+          <span className="text-text-secondary">{voiceLabel}</span> ·{' '}
+          <span className="text-text-secondary">{providerLabel}</span> ·{' '}
+          <span className="text-text-secondary">{activeVoiceModel}</span>
+        </div>
+        <button
+          type="button"
+          disabled={anyBusy || script.sections.length === 0 || sectionTextEmpty}
+          onClick={onGenerateAll}
+          title={
+            mismatch?.level === 'warn'
+              ? `${mismatch.text} (You can still generate.)`
+              : 'Generate spoken audio for every section, one after another.'
+          }
+          className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover disabled:opacity-50"
+        >
+          {voiceAllRunning ? 'Generating all…' : 'Generate Voice for All Sections'}
+        </button>
+      </div>
+
+      {voiceError && (
+        <p className="mb-4 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+          {voiceError}
+        </p>
+      )}
 
       <div className="flex flex-col gap-3">
         {script.sections.map((section, index) => (
@@ -680,6 +996,18 @@ function EditView({
               placeholder="Visual cue (optional) — e.g. show texture close-up"
               className="mt-2 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-secondary placeholder:text-text-faint focus:border-accent focus:outline-none"
             />
+
+            {/* Per-section voice controls (E1) */}
+            <SectionVoiceRow
+              section={section}
+              busy={voiceBusy.has(section.id) || voiceAllRunning}
+              audioUrl={audioUrls[section.id] ?? null}
+              mismatch={mismatch}
+              onGenerate={() => onGenerateOne(section.id)}
+              onClear={() => onClearVoice(section.id)}
+              registerAudioRef={(el) => registerAudioRef(section.id, el)}
+              onPlay={() => onAudioPlay(section.id)}
+            />
           </div>
         ))}
       </div>
@@ -706,16 +1034,135 @@ function EditView({
       </div>
 
       <div className="sticky bottom-0 mt-8 flex justify-end gap-3 border-t border-border bg-bg py-5">
+        {/*
+          Phase 1.4 — single-primary rule: 'Generate Voice for All Sections' is
+          the next pipeline action and gets the gold primary. 'Save script'
+          downgrades to a neutral surface button (still always available).
+        */}
         <button
           type="button"
           disabled={saving}
           onClick={onSave}
-          className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover disabled:opacity-60"
+          className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-60"
         >
           {saving ? 'Saving…' : 'Save script'}
         </button>
       </div>
     </>
+  )
+}
+
+/* ------------------------------ Voice row ---------------------------- */
+
+function SectionVoiceRow({
+  section,
+  busy,
+  audioUrl,
+  mismatch,
+  onGenerate,
+  onClear,
+  registerAudioRef,
+  onPlay
+}: {
+  section: ScriptSection
+  busy: boolean
+  audioUrl: string | null
+  mismatch: VoiceMismatch | null
+  onGenerate: () => void
+  onClear: () => void
+  registerAudioRef: (el: HTMLAudioElement | null) => void
+  onPlay: () => void
+}): JSX.Element {
+  const voice: SectionVoice = section.voice
+  const status = busy ? 'generating' : voice.status
+
+  const sectionEmpty = (section.spokenText ?? '').trim().length === 0
+
+  let chipClass = 'bg-surface text-text-muted'
+  let chipLabel = 'No voice'
+  if (status === 'generating') {
+    chipClass = 'bg-accent/15 text-accent'
+    chipLabel = 'Generating…'
+  } else if (status === 'ready') {
+    chipClass = 'bg-status-ready/15 text-status-ready'
+    chipLabel = 'Ready'
+  } else if (status === 'error') {
+    chipClass = 'bg-danger/15 text-danger'
+    chipLabel = 'Error'
+  }
+
+  const tooltip =
+    mismatch?.level === 'warn'
+      ? `${mismatch.text} (You can still generate.)`
+      : status === 'error' && voice.error
+        ? voice.error
+        : sectionEmpty
+          ? 'Add some spoken text first.'
+          : 'Generate spoken audio for this section.'
+
+  return (
+    <div className="mt-3 flex flex-col gap-2 rounded-md border border-border-subtle bg-surface px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span
+          className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-medium ${chipClass}`}
+        >
+          {chipLabel}
+        </span>
+        <div className="flex items-center gap-2">
+          {status === 'ready' && audioUrl && (
+            <audio
+              src={audioUrl}
+              ref={(el) => registerAudioRef(el)}
+              onPlay={onPlay}
+              controls
+              preload="none"
+              className="h-8"
+            />
+          )}
+          {status !== 'ready' && (
+            <button
+              type="button"
+              disabled={busy || sectionEmpty}
+              onClick={onGenerate}
+              title={tooltip}
+              className="rounded-md bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {busy ? 'Generating…' : 'Generate Voice'}
+            </button>
+          )}
+          {status === 'ready' && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onGenerate}
+                title={tooltip}
+                className="rounded-md bg-surface-elevated px-3 py-1.5 text-xs text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+              >
+                Regenerate
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onClear}
+                className="rounded-md px-2 py-1.5 text-xs text-text-muted transition-colors hover:text-danger disabled:opacity-50"
+              >
+                Clear
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {status === 'ready' && (
+        <p className="text-xs text-text-muted">
+          {voice.voice || '(default)'} ·{' '}
+          {voice.provider === 'elevenlabs' ? 'ElevenLabs' : 'WaveSpeed'} · {voice.model || 'eleven_multilingual_v2'} · {voice.format}
+        </p>
+      )}
+      {status === 'error' && voice.error && (
+        <p className="text-xs text-danger">{voice.error}</p>
+      )}
+    </div>
   )
 }
 

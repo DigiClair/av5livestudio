@@ -25,6 +25,14 @@ import {
 } from '../storage/scripts'
 import { generateScript } from '../ai/generate'
 import { testLlm, LlmError } from '../ai/llm'
+import {
+  generateForSection,
+  generateForAll,
+  clearForSection,
+  resolveAudioSource,
+  testCurrentProvider,
+  listProviderVoices
+} from '../voice/service'
 
 /**
  * IPC registration (Context/04 §3 + §4).
@@ -55,6 +63,12 @@ import { testLlm, LlmError } from '../ai/llm'
  *   av5:scripts:delete  (id) -> void
  *   av5:scripts:generate (params) -> Script
  *   av5:llm:test        -> LlmTestResult
+ *   av5:voice:test      -> VoiceTestResult (provider-aware)
+ *   av5:voice:listVoices -> { ok, voices, reason? } (ElevenLabs)
+ *   av5:voice:generate  (scriptId, sectionId) -> VoiceGenerateResult
+ *   av5:voice:generateAll (scriptId) -> VoiceGenerateAllResult
+ *   av5:voice:audioPath (scriptId, sectionId) -> VoiceAudioSource
+ *   av5:voice:clear     (scriptId, sectionId) -> VoiceGenerateResult
  */
 
 const VALID_SECRETS: readonly SecretName[] = [
@@ -164,4 +178,52 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('av5:llm:test', async () => {
     return testLlm()
   })
+
+  // --- Voice (ElevenLabs / WaveSpeed — Phase 1.4A) -----------------------
+  ipcMain.handle('av5:voice:test', async () => {
+    return testCurrentProvider()
+  })
+
+  ipcMain.handle('av5:voice:listVoices', async () => {
+    return listProviderVoices()
+  })
+
+  ipcMain.handle('av5:voice:generate', async (_event, args: unknown) => {
+    const { scriptId, sectionId } = readVoiceArgs(args, true)
+    return generateForSection({ scriptId, sectionId: sectionId as string })
+  })
+
+  ipcMain.handle('av5:voice:generateAll', async (_event, args: unknown) => {
+    const { scriptId } = readVoiceArgs(args, false)
+    return generateForAll({ scriptId })
+  })
+
+  ipcMain.handle('av5:voice:audioPath', async (_event, args: unknown) => {
+    const { scriptId, sectionId } = readVoiceArgs(args, true)
+    return resolveAudioSource({ scriptId, sectionId: sectionId as string })
+  })
+
+  ipcMain.handle('av5:voice:clear', async (_event, args: unknown) => {
+    const { scriptId, sectionId } = readVoiceArgs(args, true)
+    return clearForSection({ scriptId, sectionId: sectionId as string })
+  })
+}
+
+function readVoiceArgs(
+  args: unknown,
+  requireSection: boolean
+): { scriptId: string; sectionId: string | null } {
+  const o = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>
+  const scriptId = o.scriptId
+  if (typeof scriptId !== 'string' || scriptId.trim().length === 0) {
+    throw new Error('Invalid script id.')
+  }
+  const sectionRaw = o.sectionId
+  if (requireSection) {
+    if (typeof sectionRaw !== 'string' || sectionRaw.trim().length === 0) {
+      throw new Error('Invalid section id.')
+    }
+    return { scriptId: scriptId.trim(), sectionId: sectionRaw.trim() }
+  }
+  return { scriptId: scriptId.trim(), sectionId: null }
 }

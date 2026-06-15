@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AppSettingsPatch,
   Av5Bridge,
+  ElevenLabsVoiceEntry,
   LlmTestResult,
   ObsTestParams,
   ObsTestResult,
@@ -15,6 +16,10 @@ import type {
   ScriptSummary,
   SecretName,
   SecretStatusMap,
+  VoiceAudioSource,
+  VoiceGenerateAllResult,
+  VoiceGenerateResult,
+  VoiceTestResult,
   WaveSpeedTestResult
 } from '../../types'
 
@@ -68,6 +73,22 @@ const av5: Av5Bridge = {
   },
   llm: {
     test: (): Promise<LlmTestResult> => ipcRenderer.invoke('av5:llm:test')
+  },
+  voice: {
+    test: (): Promise<VoiceTestResult> => ipcRenderer.invoke('av5:voice:test'),
+    listVoices: (): Promise<{
+      ok: boolean
+      voices: ElevenLabsVoiceEntry[]
+      reason?: string
+    }> => ipcRenderer.invoke('av5:voice:listVoices'),
+    generate: (scriptId: string, sectionId: string): Promise<VoiceGenerateResult> =>
+      ipcRenderer.invoke('av5:voice:generate', { scriptId, sectionId }),
+    generateAll: (scriptId: string): Promise<VoiceGenerateAllResult> =>
+      ipcRenderer.invoke('av5:voice:generateAll', { scriptId }),
+    audioPath: (scriptId: string, sectionId: string): Promise<VoiceAudioSource> =>
+      ipcRenderer.invoke('av5:voice:audioPath', { scriptId, sectionId }),
+    clear: (scriptId: string, sectionId: string): Promise<VoiceGenerateResult> =>
+      ipcRenderer.invoke('av5:voice:clear', { scriptId, sectionId })
   }
 }
 

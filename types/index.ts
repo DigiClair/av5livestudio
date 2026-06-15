@@ -21,11 +21,49 @@ export type SecretStatusMap = Record<SecretName, SecretStatus>
 /** UI/script languages supported in v1. */
 export type AppLanguage = 'en' | 'ms'
 
+/* ------------------------------------------------------------------ */
+/* Voice (Phase 1.4 / 1.4A)                                           */
+/* ------------------------------------------------------------------ */
+
+/** Active voice provider. ElevenLabs is default; WaveSpeed is alt. */
+export type VoiceProvider = 'elevenlabs' | 'wavespeed'
+
+/** Output audio format. ElevenLabs outputs MP3; WaveSpeed TBD. */
+export type VoiceFormat = 'wav' | 'mp3'
+
+/** A voice entry fetched from the ElevenLabs API. */
+export interface ElevenLabsVoiceEntry {
+  voiceId: string
+  name: string
+  /** Language tag from the API labels (e.g. 'en', 'ms', 'id'). */
+  language?: string
+}
+
+/** Non-secret ElevenLabs settings. */
+export interface ElevenLabsSettings {
+  voiceId: string
+  voiceName: string
+  modelId: string
+}
+
+/** Non-secret WaveSpeed voice settings (TBD — stubbed in 1.4A). */
+export interface WaveSpeedVoiceSettings {
+  model: string
+  voiceId: string
+}
+
+/** Voice section of AppSettings. */
+export interface VoiceSettings {
+  provider: VoiceProvider
+  elevenlabs: ElevenLabsSettings
+  wavespeed: WaveSpeedVoiceSettings
+}
+
 /** Non-secret app settings, persisted as JSON under userData. */
 export interface AppSettings {
   schemaVersion: number
   language: AppLanguage
-  /** Placeholder for now; real voice picker arrives with the voice phase. */
+  /** Legacy free-text default-voice field; kept for back-compat. */
   defaultVoice: string
   obs: {
     host: string
@@ -40,6 +78,8 @@ export interface AppSettings {
     baseUrl: string
     model: string
   }
+  /** Voice provider + per-provider TTS settings (Phase 1.4A). */
+  voice: VoiceSettings
   createdAt: string
   updatedAt: string
 }
@@ -55,6 +95,11 @@ export interface AppSettingsPatch {
   llm?: {
     baseUrl?: string
     model?: string
+  }
+  voice?: {
+    provider?: VoiceProvider
+    elevenlabs?: Partial<ElevenLabsSettings>
+    wavespeed?: Partial<WaveSpeedVoiceSettings>
   }
 }
 
@@ -212,6 +257,22 @@ export type ScriptStatus =
   | 'avatar_ready'
   | 'live_ready'
 
+/** Per-section voice manifest (Phase 1.4 — Context/01 §5). */
+export type SectionVoiceStatus = 'none' | 'generating' | 'ready' | 'error'
+
+export interface SectionVoice {
+  status: SectionVoiceStatus
+  provider: VoiceProvider
+  voice: string
+  model: string
+  format: VoiceFormat
+  /** Absolute path under userData/audio/<scriptId>/<sectionId>.<ext>. */
+  path: string | null
+  durationMs: number | null
+  generatedAt: string | null
+  error?: string | null
+}
+
 /** One spoken section of a script. */
 export interface ScriptSection {
   id: string
@@ -220,6 +281,7 @@ export interface ScriptSection {
   spokenText: string
   visualCue?: string
   order: number
+  voice: SectionVoice
 }
 
 /**
@@ -287,6 +349,39 @@ export interface ScriptGenerateParams {
  */
 export type LlmTestResult = { ok: true; note: string } | { ok: false; reason: string }
 
+/** Result of a voice-provider connection probe (av5.voice.test). */
+export type VoiceTestResult =
+  | { ok: true; note: string }
+  | { ok: false; reason: string }
+
+/** Result of generating one section's audio. */
+export interface VoiceGenerateResult {
+  ok: boolean
+  sectionVoice: SectionVoice
+  message?: string
+}
+
+/** Per-section result entry for the generate-all run. */
+export interface VoiceGenerateAllEntry {
+  sectionId: string
+  ok: boolean
+  message?: string
+}
+
+export interface VoiceGenerateAllResult {
+  results: VoiceGenerateAllEntry[]
+}
+
+/**
+ * Audio-source descriptor returned to the renderer. Renderer feeds `url` to a
+ * standard HTML5 <audio> element; the av5audio:// custom protocol (registered
+ * in main) streams the file from userData. Renderer never sees a real fs path.
+ */
+export interface VoiceAudioSource {
+  url: string | null
+  format: VoiceFormat | null
+}
+
 /**
  * The typed surface exposed to the renderer as window.av5. Every method maps to
  * one named ipcRenderer.invoke channel with a matching ipcMain.handle in main.
@@ -324,5 +419,19 @@ export interface Av5Bridge {
   llm: {
     /** Cheap check that the OpenAgentic key + baseUrl + model are usable. */
     test(): Promise<LlmTestResult>
+  }
+  voice: {
+    /** Provider-aware connection probe (uses settings.voice.provider). */
+    test(): Promise<VoiceTestResult>
+    /** Fetch ElevenLabs voices for the configured key (cached in main). */
+    listVoices(): Promise<{ ok: boolean; voices: ElevenLabsVoiceEntry[]; reason?: string }>
+    /** Generate one section's audio and persist it. */
+    generate(scriptId: string, sectionId: string): Promise<VoiceGenerateResult>
+    /** Generate every section sequentially. Persists between each. */
+    generateAll(scriptId: string): Promise<VoiceGenerateAllResult>
+    /** Get the av5audio:// URL for a section's saved audio (null if none). */
+    audioPath(scriptId: string, sectionId: string): Promise<VoiceAudioSource>
+    /** Delete one section's audio and reset its voice manifest. */
+    clear(scriptId: string, sectionId: string): Promise<VoiceGenerateResult>
   }
 }

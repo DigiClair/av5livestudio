@@ -1,6 +1,13 @@
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { registerIpcHandlers } from './ipc'
+import {
+  registerAv5AudioHandler,
+  registerAv5AudioPrivilege
+} from './voice/protocol'
+
+// Privileged scheme registration must happen BEFORE app.whenReady().
+registerAv5AudioPrivilege()
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -44,6 +51,9 @@ app.whenReady().then(() => {
   // Register the typed IPC surface (settings, keys, OBS) before the first
   // window loads, so the renderer can call window.av5.* immediately.
   registerIpcHandlers()
+  // Custom av5audio:// protocol that streams per-section audio from userData
+  // — Phase 1.4 renderer playback (Context/04 §3).
+  registerAv5AudioHandler()
 
   createWindow()
 

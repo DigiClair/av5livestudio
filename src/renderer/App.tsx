@@ -30,6 +30,7 @@ function App(): JSX.Element {
       <ScriptEditor
         onBack={() => setView('home')}
         onOpenProducts={() => setView('products')}
+        onOpenSettings={() => setView('settings')}
       />
     )
   }

@@ -9,8 +9,13 @@ import type {
   ScriptSection,
   ScriptStatus,
   ScriptSummary,
-  SectionType
+  SectionType,
+  SectionVoice,
+  SectionVoiceStatus,
+  VoiceFormat,
+  VoiceProvider
 } from '../../../types'
+import { deleteScriptAudioDir } from './audio'
 
 /**
  * Script storage (Context/01 §5, Context/04 §5).
@@ -22,7 +27,62 @@ import type {
  * pattern as products. Plain script knowledge, no secrets.
  */
 
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
+
+const VALID_VOICE_STATUSES: readonly SectionVoiceStatus[] = [
+  'none',
+  'generating',
+  'ready',
+  'error'
+]
+
+const VALID_VOICE_PROVIDERS: readonly VoiceProvider[] = ['elevenlabs', 'wavespeed']
+
+const VALID_VOICE_FORMATS: readonly VoiceFormat[] = ['wav', 'mp3']
+
+function defaultSectionVoice(): SectionVoice {
+  return {
+    status: 'none',
+    provider: 'elevenlabs',
+    voice: '',
+    model: '',
+    format: 'wav',
+    path: null,
+    durationMs: null,
+    generatedAt: null,
+    error: null
+  }
+}
+
+function isVoiceStatus(v: unknown): v is SectionVoiceStatus {
+  return VALID_VOICE_STATUSES.includes(v as SectionVoiceStatus)
+}
+function isVoiceProvider(v: unknown): v is VoiceProvider {
+  return VALID_VOICE_PROVIDERS.includes(v as VoiceProvider)
+}
+function isVoiceFormat(v: unknown): v is VoiceFormat {
+  return VALID_VOICE_FORMATS.includes(v as VoiceFormat)
+}
+
+/** Coerce arbitrary JSON into a well-formed SectionVoice (Phase 1.4 migration). */
+function normalizeSectionVoice(raw: unknown): SectionVoice {
+  if (!raw || typeof raw !== 'object') return defaultSectionVoice()
+  const o = raw as Record<string, unknown>
+  return {
+    status: isVoiceStatus(o.status) ? o.status : 'none',
+    provider: isVoiceProvider(o.provider) ? o.provider : 'elevenlabs',
+    voice: typeof o.voice === 'string' ? o.voice : '',
+    model: typeof o.model === 'string' ? o.model : '',
+    format: isVoiceFormat(o.format) ? o.format : 'wav',
+    path: typeof o.path === 'string' && o.path.length > 0 ? o.path : null,
+    durationMs:
+      typeof o.durationMs === 'number' && Number.isFinite(o.durationMs)
+        ? o.durationMs
+        : null,
+    generatedAt: typeof o.generatedAt === 'string' ? o.generatedAt : null,
+    error: typeof o.error === 'string' && o.error.length > 0 ? o.error : null
+  }
+}
 
 const VALID_SECTION_TYPES: readonly SectionType[] = [
   'welcome',
@@ -97,7 +157,8 @@ function normalizeSections(raw: unknown): ScriptSection[] {
         typeof s.visualCue === 'string' && s.visualCue.trim().length > 0
           ? s.visualCue
           : undefined,
-      order: Number.isInteger(s.order) ? (s.order as number) : index
+      order: Number.isInteger(s.order) ? (s.order as number) : index,
+      voice: normalizeSectionVoice(s.voice)
     }))
     .sort((a, b) => a.order - b.order)
     .map((s, index) => ({ ...s, order: index }))
@@ -119,6 +180,30 @@ function normalize(raw: unknown, id: string, createdAt: string): Script {
     createdAt,
     updatedAt: nowIso()
   }
+}
+
+/**
+ * Recompute the script-level status from per-section voice statuses
+ * (Phase 1.4 — Context/04 done-rules):
+ *   - if every section is voice.ready  -> bump 'generated' to 'voice_ready'
+ *   - if any section is not ready      -> demote 'voice_ready' back to 'generated'
+ *   - 'draft', 'avatar_ready', 'live_ready' are left alone (out of scope here)
+ */
+export function recomputeAggregateStatus(script: Script): Script {
+  if (script.status !== 'generated' && script.status !== 'voice_ready') {
+    return script
+  }
+  if (script.sections.length === 0) {
+    return script.status === 'voice_ready' ? { ...script, status: 'generated' } : script
+  }
+  const allReady = script.sections.every((s) => s.voice?.status === 'ready')
+  if (allReady && script.status === 'generated') {
+    return { ...script, status: 'voice_ready' }
+  }
+  if (!allReady && script.status === 'voice_ready') {
+    return { ...script, status: 'generated' }
+  }
+  return script
 }
 
 async function writeAtomic(script: Script): Promise<void> {
@@ -208,4 +293,6 @@ export async function deleteScript(id: string): Promise<void> {
   await fs.unlink(`${scriptFile(id)}.backup`).catch(() => {
     /* no backup */
   })
+  // Phase 1.4: tear down any per-section audio that lived alongside the script.
+  await deleteScriptAudioDir(id)
 }
