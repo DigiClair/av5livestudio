@@ -5,36 +5,37 @@ Aliff can glance here anytime to see where we are.
 
 Legend:  [ ] not started   [~] in progress   [x] done & approved   [!] blocked
 
-Last updated: 2026-06-15 (Phase 1.4 voice shipped — ElevenLabs active)
+Last updated: 2026-06-15 (Phase 1.5 avatar shipped — HeyGen active)
 
 ============================================================
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.5 (avatar / HeyGen) — NOT STARTED (next session)
-  Blocked on:     nothing — ready to write the Phase 1.5 build prompt
+  Active phase:   Phase 1.6 (OBS studio scene + preview) — NOT STARTED
+  Blocked on:     nothing — ready to plan Phase 1.6
 
-  Phase 1.4 APPROVED + COMMITTED 2026-06-15. Voice end-to-end working:
-    ElevenLabs TTS wrapper (test/list voices/synthesize), WaveSpeed wrapper
-    stubbed (TTS task shape TBD), av5audio:// custom protocol streams audio
-    from userData/audio/<scriptId>/<sectionId>.mp3, per-section voice manifest
-    with schemaVersion bump, language/voice mismatch warning using
-    ElevenLabs voice metadata, "Generate Voice for All" sequential runner,
-    Settings → Voice & Audio with provider dropdown + Fetch voices.
-    LIVE-PROVEN by Aliff: key → test (quota shown) → fetch voices (Malay
-    sorted to top) → pick voice → generate per-section → playback works.
-    Script Editor language default now reads from Settings (the EN-default
-    bug from Phase 1.3 is fixed).
+  Phase 1.5 APPROVED + COMMITTED 2026-06-15 (3a66260). Avatar end-to-end working:
+    HeyGen avatar system: key storage (Keychain), test connection (/v1/user/me
+    with billing info), fetch avatars (paginated /v3/avatars with private+public),
+    avatar picker grid in Settings, cost estimation per section + total,
+    avatar generation pipeline (upload audio → create video → poll → download MP4),
+    av5video:// custom protocol for renderer playback, Avatar V preference with
+    auto-fallback to Avatar IV, per-section avatar manifest on script JSON,
+    "Generate Avatar for All" sequential runner, progress phases
+    (uploading/submitted/rendering/downloading) surfaced to renderer.
+    LIVE-PROVEN by Aliff: key → test → fetch avatars → pick avatar → generate
+    avatar for section → MP4 plays in editor.
 
-  Phase 1.4 footnote: started as MiMo TTS but MiMo's token-plan SGP key
-    rejected auth on Aliff's account, so we pivoted to ElevenLabs as the
-    active provider before committing. WaveSpeed remains stubbed; will be
-    fully wired in a later sub-phase once a TTS model + params are confirmed.
-    MiMo is still the active Script LLM (Phase 1.3) — that part works fine.
+  Phase 1.5 bugs fixed during session:
+    1. Avatar fetch returned empty — code expected body.data.avatars but HeyGen
+       returns body.data as the array directly. Also pagination query param was
+       'next_token' but HeyGen expects 'token'. Both fixed.
+    2. Audio upload returned 400 — code sent raw bytes with Content-Type:
+       audio/mpeg but HeyGen /v3/assets requires multipart/form-data with a
+       'file' field. Fixed by Codex (multipart upload + asset_id response field).
 
-  Build hygiene fix shipped with Phase 1.4: renderer CSP now allows
-    `media-src 'self' av5audio:;` so the <audio> element can fetch from the
-    custom protocol. Without this, audio files generate but won't play.
+  CSP updated for Phase 1.5: media-src now includes av5video:// alongside
+    av5audio://, img-src includes https: for HeyGen avatar thumbnails.
 
 ============================================================
 ## VERSION 1 — MVP DEMO
@@ -84,8 +85,13 @@ Last updated: 2026-06-15 (Phase 1.4 voice shipped — ElevenLabs active)
     auth — kept as Script LLM only). CSP updated for av5audio:// playback.
 
   Phase 1.5 — Avatar (HeyGen)
-    [ ] Generate avatar video/stream from script + voice
-    [ ] Clear "building avatar..." progress + cancel
+    [x] Generate avatar video/stream from script + voice
+    [x] Clear "building avatar..." progress + cancel
+    DONE + APPROVED + COMMITTED 2026-06-15 (3a66260). HeyGen avatar pipeline
+    end-to-end: upload audio (multipart/form-data) → create video (Avatar V
+    preferred, IV fallback) → poll → download MP4 → av5video:// playback.
+    Cost estimation shown before generation. Avatar picker with private+public
+    avatars. Two API bugs fixed during session (response parsing + upload format).
 
   Phase 1.6 — OBS studio scene + preview
     [ ] App builds an OBS scene (avatar + product card + background)
