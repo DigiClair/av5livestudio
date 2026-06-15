@@ -5,28 +5,36 @@ Aliff can glance here anytime to see where we are.
 
 Legend:  [ ] not started   [~] in progress   [x] done & approved   [!] blocked
 
-Last updated: 2026-06-14 (project kickoff — planning files created)
+Last updated: 2026-06-15 (Phase 1.4 voice shipped — ElevenLabs active)
 
 ============================================================
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.4 (voice / ElevenLabs) — NOT STARTED (next session)
-  Blocked on:     nothing — ready to write the Phase 1.4 build prompt when Aliff resumes
+  Active phase:   Phase 1.5 (avatar / HeyGen) — NOT STARTED (next session)
+  Blocked on:     nothing — ready to write the Phase 1.5 build prompt
 
-  Phase 1.3 APPROVED + COMMITTED 2026-06-14 (commit cdcf88f). Script generation:
-    OpenAI-compatible LLM wrapper (key in Keychain; baseUrl+model in Settings),
-    versioned claim-safe prompt template (av5.script.skincare v1), generate flow,
-    script storage (userData/scripts/<id>.json), Script Editor (sections edit/
-    reorder/add/remove, status chip, EN/BM). VDOAV5 audited the claim-safety prompt
-    (blocked claims forbidden, allowed-only, standing medical ban) — sound. No key
-    in git; build passes.
-    LIVE-PROVEN by Aliff: openagentic.id unreachable from his Mac -> switched to
-    Xiaomi MiMo v2.5 (OpenAI-compatible) in Settings -> real script generated OK.
-    English/BM both work (language is a per-script toggle; defaults to EN).
-    POSSIBLE FUTURE TWEAK (not a bug): Script Editor defaults language to EN, not
-    the Settings default — fold a "default to Settings language" fix into a later
-    phase if Aliff wants Malay-first by default.
+  Phase 1.4 APPROVED + COMMITTED 2026-06-15. Voice end-to-end working:
+    ElevenLabs TTS wrapper (test/list voices/synthesize), WaveSpeed wrapper
+    stubbed (TTS task shape TBD), av5audio:// custom protocol streams audio
+    from userData/audio/<scriptId>/<sectionId>.mp3, per-section voice manifest
+    with schemaVersion bump, language/voice mismatch warning using
+    ElevenLabs voice metadata, "Generate Voice for All" sequential runner,
+    Settings → Voice & Audio with provider dropdown + Fetch voices.
+    LIVE-PROVEN by Aliff: key → test (quota shown) → fetch voices (Malay
+    sorted to top) → pick voice → generate per-section → playback works.
+    Script Editor language default now reads from Settings (the EN-default
+    bug from Phase 1.3 is fixed).
+
+  Phase 1.4 footnote: started as MiMo TTS but MiMo's token-plan SGP key
+    rejected auth on Aliff's account, so we pivoted to ElevenLabs as the
+    active provider before committing. WaveSpeed remains stubbed; will be
+    fully wired in a later sub-phase once a TTS model + params are confirmed.
+    MiMo is still the active Script LLM (Phase 1.3) — that part works fine.
+
+  Build hygiene fix shipped with Phase 1.4: renderer CSP now allows
+    `media-src 'self' av5audio:;` so the <audio> element can fetch from the
+    custom protocol. Without this, audio files generate but won't play.
 
 ============================================================
 ## VERSION 1 — MVP DEMO
@@ -67,9 +75,13 @@ Last updated: 2026-06-14 (project kickoff — planning files created)
     MiMo v2.5 (openagentic.id unreachable from Aliff's Mac). EN + BM both work.
 
   Phase 1.4 — Voice (ElevenLabs)
-    [ ] Generate per-section voice audio
-    [ ] Per-section audio preview in editor
-    [ ] Language/voice mismatch warning (e.g. Malay text + English voice)
+    [x] Generate per-section voice audio
+    [x] Per-section audio preview in editor
+    [x] Language/voice mismatch warning (e.g. Malay text + English voice)
+    DONE + APPROVED + COMMITTED 2026-06-15. ElevenLabs is the active provider
+    (eleven_multilingual_v2 supports Malay); WaveSpeed key + test working but
+    TTS generation stubbed. MiMo TTS removed (Aliff's MiMo SGP key rejected
+    auth — kept as Script LLM only). CSP updated for av5audio:// playback.
 
   Phase 1.5 — Avatar (HeyGen)
     [ ] Generate avatar video/stream from script + voice
