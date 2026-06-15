@@ -80,6 +80,8 @@ export interface AppSettings {
   }
   /** Voice provider + per-provider TTS settings (Phase 1.4A). */
   voice: VoiceSettings
+  /** Avatar provider + HeyGen settings (Phase 1.5). */
+  avatar: AvatarSettings
   createdAt: string
   updatedAt: string
 }
@@ -100,6 +102,10 @@ export interface AppSettingsPatch {
     provider?: VoiceProvider
     elevenlabs?: Partial<ElevenLabsSettings>
     wavespeed?: Partial<WaveSpeedVoiceSettings>
+  }
+  avatar?: {
+    provider?: AvatarProvider
+    heygen?: Partial<HeyGenSettings>
   }
 }
 
@@ -282,6 +288,7 @@ export interface ScriptSection {
   visualCue?: string
   order: number
   voice: SectionVoice
+  avatar: SectionAvatar
 }
 
 /**
@@ -382,6 +389,148 @@ export interface VoiceAudioSource {
   format: VoiceFormat | null
 }
 
+/* ------------------------------------------------------------------ */
+/* Avatar (Phase 1.5 — HeyGen)                                        */
+/* ------------------------------------------------------------------ */
+
+/** Active avatar provider. HeyGen only in v1. */
+export type AvatarProvider = 'heygen'
+
+/** HeyGen video aspect ratio. Default for v1: 9:16 (TikTok). */
+export type AvatarAspectRatio = '9:16' | '16:9' | '1:1'
+
+/** HeyGen video resolution. Default for v1: 1080p. */
+export type AvatarResolution = '720p' | '1080p'
+
+/** Which HeyGen render engine produced the video. */
+export type AvatarEngine = 'avatar_iv' | 'avatar_v'
+
+/** Per-section avatar manifest (Phase 1.5). */
+export type SectionAvatarStatus =
+  | 'none'
+  | 'uploading'
+  | 'rendering'
+  | 'downloading'
+  | 'ready'
+  | 'error'
+
+export interface SectionAvatar {
+  status: SectionAvatarStatus
+  provider: AvatarProvider
+  /** HeyGen avatar/look id used at generation time. */
+  avatarId: string
+  /** Cached display label (so UI doesn't need to refetch the avatar list). */
+  avatarName: string
+  aspectRatio: AvatarAspectRatio
+  resolution: AvatarResolution
+  /** Engine HeyGen actually used for the rendered video (null until ready). */
+  engineUsed: AvatarEngine | null
+  /** Absolute path under userData/video/<scriptId>/<sectionId>.mp4. */
+  path: string | null
+  /** HeyGen's video_id (returned by /v3/videos submit). */
+  heygenVideoId: string | null
+  /** HeyGen's audio asset id (returned by /v3/assets upload). */
+  heygenAssetId: string | null
+  durationMs: number | null
+  generatedAt: string | null
+  error?: string | null
+}
+
+/** Coarse avatar-type from HeyGen (used for cost estimation). */
+export type AvatarType = 'photo_avatar' | 'digital_twin' | 'studio_avatar' | 'unknown'
+
+/** A single avatar entry surfaced from HeyGen's avatars list. */
+export interface HeyGenAvatarEntry {
+  /** HeyGen avatar/look id used at generation time. */
+  avatarId: string
+  name: string
+  gender?: string
+  previewImageUrl?: string
+  ownership: 'public' | 'private'
+  defaultVoiceId?: string
+  /** True if the underlying look supports the Avatar V engine. */
+  supportsAvatarV?: boolean
+  /** Coarse type used for the cost estimator (best-effort). */
+  avatarType?: AvatarType
+}
+
+/** Non-secret HeyGen avatar settings. */
+export interface HeyGenSettings {
+  avatarId: string
+  avatarName: string
+  avatarType?: AvatarType
+  aspectRatio: AvatarAspectRatio
+  resolution: AvatarResolution
+  preferAvatarV: boolean
+}
+
+/** Avatar section of AppSettings. */
+export interface AvatarSettings {
+  provider: AvatarProvider
+  heygen: HeyGenSettings
+}
+
+/** Result of the HeyGen connection probe (av5.avatar.test). */
+export type AvatarTestResult =
+  | { ok: true; note: string }
+  | { ok: false; reason: string }
+
+/** Cost-estimate row (per section or aggregated). */
+export interface CostEstimate {
+  avatarType: AvatarType
+  resolution: AvatarResolution
+  seconds: number
+  ratePerSecondUsd: number
+  totalUsd: number
+  confidence: 'exact' | 'approximate'
+}
+
+/** Result of estimating the whole script's avatar cost. */
+export interface ScriptCostEstimate {
+  /** Per-section breakdown (only sections with voice.status==='ready'). */
+  sections: Array<{ sectionId: string; estimate: CostEstimate }>
+  totalUsd: number
+  /** True if any section's estimate was approximate (no durationMs). */
+  hasApproximations: boolean
+  /** Sections skipped because voice isn't ready, with a friendly reason. */
+  skipped: Array<{ sectionId: string; reason: string }>
+}
+
+/** Result of generating one section's avatar video. */
+export interface AvatarGenerateResult {
+  ok: boolean
+  sectionAvatar: SectionAvatar
+  message?: string
+}
+
+/** Per-section result entry for the avatar generate-all run. */
+export interface AvatarGenerateAllEntry {
+  sectionId: string
+  ok: boolean
+  message?: string
+}
+
+export interface AvatarGenerateAllResult {
+  results: AvatarGenerateAllEntry[]
+}
+
+/** Renderer-safe video URL (av5video:// custom protocol streams from main). */
+export interface AvatarVideoSource {
+  url: string | null
+  format: 'mp4' | null
+}
+
+/**
+ * Progress event emitted by main during long avatar renders. Subscribed via
+ * window.av5.avatar.onProgress(); see preload bridge.
+ */
+export interface AvatarProgressEvent {
+  scriptId: string
+  sectionId: string
+  phase: 'uploading' | 'submitted' | 'rendering' | 'downloading'
+  elapsedSeconds: number
+}
+
 /**
  * The typed surface exposed to the renderer as window.av5. Every method maps to
  * one named ipcRenderer.invoke channel with a matching ipcMain.handle in main.
@@ -433,5 +582,32 @@ export interface Av5Bridge {
     audioPath(scriptId: string, sectionId: string): Promise<VoiceAudioSource>
     /** Delete one section's audio and reset its voice manifest. */
     clear(scriptId: string, sectionId: string): Promise<VoiceGenerateResult>
+  }
+  avatar: {
+    /** Read-only HeyGen probe (no render). */
+    test(): Promise<AvatarTestResult>
+    /** Fetch HeyGen avatars (cached in main). */
+    listAvatars(): Promise<{
+      ok: boolean
+      avatars: HeyGenAvatarEntry[]
+      reason?: string
+    }>
+    /**
+     * Cost estimate. If sectionId is omitted, returns whole-script estimate
+     * for sections where voice.status === 'ready'.
+     */
+    estimate(scriptId: string, sectionId?: string): Promise<ScriptCostEstimate>
+    /** Generate one section's avatar video. */
+    generate(scriptId: string, sectionId: string): Promise<AvatarGenerateResult>
+    /** Generate every voice-ready section sequentially. */
+    generateAll(scriptId: string): Promise<AvatarGenerateAllResult>
+    /** Get the av5video:// URL for a section's saved video (null if none). */
+    videoPath(scriptId: string, sectionId: string): Promise<AvatarVideoSource>
+    /** Delete one section's video and reset its avatar manifest. */
+    clear(scriptId: string, sectionId: string): Promise<AvatarGenerateResult>
+    /**
+     * Subscribe to mid-generation progress events. Returns an unsubscribe fn.
+     */
+    onProgress(callback: (event: AvatarProgressEvent) => void): () => void
   }
 }

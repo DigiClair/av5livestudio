@@ -2,10 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import PipelineStepper from '../components/PipelineStepper'
 import type {
   AppLanguage,
+  AvatarAspectRatio,
+  AvatarProgressEvent,
+  AvatarResolution,
+  CostEstimate,
   ProductSummary,
   Script,
+  ScriptCostEstimate,
   ScriptSection,
   ScriptSummary,
+  SectionAvatar,
   SectionType,
   SectionVoice,
   VoiceProvider
@@ -129,6 +135,14 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
     undefined
   )
 
+  // Avatar (Phase 1.5) — Settings-derived metadata for the per-section row.
+  const [activeAvatarId, setActiveAvatarId] = useState<string>('')
+  const [activeAvatarName, setActiveAvatarName] = useState<string>('')
+  const [activeAvatarAspect, setActiveAvatarAspect] = useState<AvatarAspectRatio>('9:16')
+  const [activeAvatarResolution, setActiveAvatarResolution] = useState<AvatarResolution>(
+    '1080p'
+  )
+
   // New-script form.
   const [productId, setProductId] = useState('')
   const [language, setLanguage] = useState<AppLanguage>('en')
@@ -148,8 +162,25 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
   const [voiceError, setVoiceError] = useState<string | null>(null)
   // Audio source URLs by sectionId so playback can be triggered from anywhere.
   const [audioUrls, setAudioUrls] = useState<Record<string, string | null>>({})
-  // Pause-others-on-play registry.
-  const audioRefs = useRef<Map<string, HTMLAudioElement | null>>(new Map())
+  // Pause-others-on-play registry — covers BOTH <audio> and <video>
+  // (Phase 1.5: only one media plays at a time across the whole editor).
+  const mediaRefs = useRef<Map<string, HTMLMediaElement | null>>(new Map())
+
+  // Avatar generation state — keyed by sectionId.
+  const [avatarBusy, setAvatarBusy] = useState<Set<string>>(new Set())
+  const [avatarAllRunning, setAvatarAllRunning] = useState(false)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+  /** av5video:// URLs by sectionId so the per-section <video> can play. */
+  const [videoUrls, setVideoUrls] = useState<Record<string, string | null>>({})
+  /** Live progress phase per section (mirrors IPC progress events). */
+  const [avatarPhase, setAvatarPhase] = useState<
+    Record<string, AvatarProgressEvent['phase'] | null>
+  >({})
+
+  // Cost estimate for the whole script (recomputed after voice changes).
+  const [scriptEstimate, setScriptEstimate] = useState<ScriptCostEstimate | null>(null)
+  /** Confirmation modal for "Generate Avatar for All Sections". */
+  const [avatarConfirmOpen, setAvatarConfirmOpen] = useState(false)
 
   async function refresh(): Promise<void> {
     setLoading(true)
@@ -166,6 +197,10 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
       setActiveVoiceId(settings.voice.elevenlabs.voiceId)
       setActiveVoiceName(settings.voice.elevenlabs.voiceName)
       setActiveVoiceModel(settings.voice.elevenlabs.modelId)
+      setActiveAvatarId(settings.avatar.heygen.avatarId)
+      setActiveAvatarName(settings.avatar.heygen.avatarName)
+      setActiveAvatarAspect(settings.avatar.heygen.aspectRatio)
+      setActiveAvatarResolution(settings.avatar.heygen.resolution)
       setListError(null)
     } catch {
       setListError('Could not load your scripts.')
@@ -176,6 +211,17 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
 
   useEffect(() => {
     void refresh()
+  }, [])
+
+  // Subscribe to mid-render progress events emitted from main during avatar
+  // generation. Each event updates the section's live phase label.
+  useEffect(() => {
+    const unsubscribe = window.av5.avatar.onProgress((event) => {
+      setAvatarPhase((prev) => ({ ...prev, [event.sectionId]: event.phase }))
+    })
+    return () => {
+      unsubscribe()
+    }
   }, [])
 
   function startNew(): void {
@@ -218,6 +264,8 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
       setCurrent(script)
       setMode('edit')
       await loadAudioUrlsFor(script)
+      await loadVideoUrlsFor(script)
+      void refreshEstimate(script.id)
       await refresh()
     } catch (error) {
       setGenError(error instanceof Error ? error.message : 'Could not generate the script.')
@@ -245,6 +293,34 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
     setAudioUrls(next)
   }
 
+  async function loadVideoUrlsFor(script: Script): Promise<void> {
+    const next: Record<string, string | null> = {}
+    await Promise.all(
+      script.sections.map(async (s) => {
+        if (s.avatar?.status === 'ready') {
+          try {
+            const src = await window.av5.avatar.videoPath(script.id, s.id)
+            next[s.id] = src.url
+          } catch {
+            next[s.id] = null
+          }
+        } else {
+          next[s.id] = null
+        }
+      })
+    )
+    setVideoUrls(next)
+  }
+
+  async function refreshEstimate(scriptId: string): Promise<void> {
+    try {
+      const est = await window.av5.avatar.estimate(scriptId)
+      setScriptEstimate(est)
+    } catch {
+      setScriptEstimate(null)
+    }
+  }
+
   async function openScript(id: string): Promise<void> {
     try {
       const script = await window.av5.scripts.get(id)
@@ -252,6 +328,8 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
         setCurrent(script)
         setMode('edit')
         await loadAudioUrlsFor(script)
+        await loadVideoUrlsFor(script)
+        void refreshEstimate(script.id)
       }
     } catch {
       setListError('Could not open that script.')
@@ -265,6 +343,8 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
       if (fresh) {
         setCurrent(fresh)
         await loadAudioUrlsFor(fresh)
+        await loadVideoUrlsFor(fresh)
+        void refreshEstimate(fresh.id)
       }
     } catch {
       /* keep stale state rather than crash the editor */
@@ -272,7 +352,7 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
   }
 
   function pauseOthers(except: string): void {
-    audioRefs.current.forEach((el, key) => {
+    mediaRefs.current.forEach((el, key) => {
       if (key !== except && el && !el.paused) {
         el.pause()
       }
@@ -335,6 +415,65 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
     await refresh()
   }
 
+  async function generateOneAvatar(sectionId: string): Promise<void> {
+    if (!current) return
+    setAvatarError(null)
+    setAvatarPhase((prev) => ({ ...prev, [sectionId]: 'uploading' }))
+    setAvatarBusy((prev) => new Set(prev).add(sectionId))
+    try {
+      const result = await window.av5.avatar.generate(current.id, sectionId)
+      if (!result.ok && result.message) {
+        setAvatarError(result.message)
+      }
+    } catch (error) {
+      setAvatarError(error instanceof Error ? error.message : 'Could not generate avatar.')
+    } finally {
+      setAvatarPhase((prev) => ({ ...prev, [sectionId]: null }))
+      setAvatarBusy((prev) => {
+        const next = new Set(prev)
+        next.delete(sectionId)
+        return next
+      })
+      await refreshCurrent()
+      await refresh()
+    }
+  }
+
+  async function generateAllAvatar(): Promise<void> {
+    if (!current) return
+    setAvatarError(null)
+    setAvatarConfirmOpen(false)
+    setAvatarAllRunning(true)
+    try {
+      const out = await window.av5.avatar.generateAll(current.id)
+      const failures = out.results.filter((r) => !r.ok)
+      if (failures.length > 0) {
+        setAvatarError(
+          `${failures.length} of ${out.results.length} sections failed. ` +
+            (failures[0].message ?? '')
+        )
+      }
+    } catch (error) {
+      setAvatarError(error instanceof Error ? error.message : 'Could not generate avatars.')
+    } finally {
+      setAvatarAllRunning(false)
+      await refreshCurrent()
+      await refresh()
+    }
+  }
+
+  async function clearAvatar(sectionId: string): Promise<void> {
+    if (!current) return
+    setAvatarError(null)
+    try {
+      await window.av5.avatar.clear(current.id, sectionId)
+    } catch (error) {
+      setAvatarError(error instanceof Error ? error.message : 'Could not clear avatar.')
+    }
+    await refreshCurrent()
+    await refresh()
+  }
+
   async function saveCurrent(): Promise<void> {
     if (!current) return
     setSaving(true)
@@ -390,6 +529,21 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
         model: '',
         format: 'wav',
         path: null,
+        durationMs: null,
+        generatedAt: null,
+        error: null
+      },
+      avatar: {
+        status: 'none',
+        provider: 'heygen',
+        avatarId: activeAvatarId,
+        avatarName: activeAvatarName,
+        aspectRatio: activeAvatarAspect,
+        resolution: activeAvatarResolution,
+        engineUsed: null,
+        path: null,
+        heygenVideoId: null,
+        heygenAssetId: null,
         durationMs: null,
         generatedAt: null,
         error: null
@@ -491,11 +645,26 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
             onGenerateAll={() => void generateAllVoice()}
             onClearVoice={(id) => void clearVoice(id)}
             onOpenSettings={onOpenSettings}
-            registerAudioRef={(id, el) => {
-              if (el) audioRefs.current.set(id, el)
-              else audioRefs.current.delete(id)
+            avatarBusy={avatarBusy}
+            avatarAllRunning={avatarAllRunning}
+            avatarError={avatarError}
+            videoUrls={videoUrls}
+            avatarPhase={avatarPhase}
+            activeAvatarId={activeAvatarId}
+            activeAvatarName={activeAvatarName}
+            activeAvatarAspect={activeAvatarAspect}
+            activeAvatarResolution={activeAvatarResolution}
+            scriptEstimate={scriptEstimate}
+            avatarConfirmOpen={avatarConfirmOpen}
+            onSetAvatarConfirmOpen={setAvatarConfirmOpen}
+            onGenerateOneAvatar={(id) => void generateOneAvatar(id)}
+            onGenerateAllAvatar={() => void generateAllAvatar()}
+            onClearAvatar={(id) => void clearAvatar(id)}
+            registerMediaRef={(id, el) => {
+              if (el) mediaRefs.current.set(id, el)
+              else mediaRefs.current.delete(id)
             }}
-            onAudioPlay={pauseOthers}
+            onMediaPlay={pauseOthers}
           />
         )}
       </main>
@@ -806,8 +975,23 @@ function EditView({
   onGenerateAll,
   onClearVoice,
   onOpenSettings,
-  registerAudioRef,
-  onAudioPlay
+  avatarBusy,
+  avatarAllRunning,
+  avatarError,
+  videoUrls,
+  avatarPhase,
+  activeAvatarId,
+  activeAvatarName,
+  activeAvatarAspect,
+  activeAvatarResolution,
+  scriptEstimate,
+  avatarConfirmOpen,
+  onSetAvatarConfirmOpen,
+  onGenerateOneAvatar,
+  onGenerateAllAvatar,
+  onClearAvatar,
+  registerMediaRef,
+  onMediaPlay
 }: {
   script: Script
   productName: string
@@ -836,8 +1020,23 @@ function EditView({
   onGenerateAll: () => void
   onClearVoice: (sectionId: string) => void
   onOpenSettings: () => void
-  registerAudioRef: (sectionId: string, el: HTMLAudioElement | null) => void
-  onAudioPlay: (sectionId: string) => void
+  avatarBusy: Set<string>
+  avatarAllRunning: boolean
+  avatarError: string | null
+  videoUrls: Record<string, string | null>
+  avatarPhase: Record<string, AvatarProgressEvent['phase'] | null>
+  activeAvatarId: string
+  activeAvatarName: string
+  activeAvatarAspect: AvatarAspectRatio
+  activeAvatarResolution: AvatarResolution
+  scriptEstimate: ScriptCostEstimate | null
+  avatarConfirmOpen: boolean
+  onSetAvatarConfirmOpen: (v: boolean) => void
+  onGenerateOneAvatar: (sectionId: string) => void
+  onGenerateAllAvatar: () => void
+  onClearAvatar: (sectionId: string) => void
+  registerMediaRef: (sectionId: string, el: HTMLMediaElement | null) => void
+  onMediaPlay: (sectionId: string) => void
 }): JSX.Element {
   const [addType, setAddType] = useState<SectionType>('benefit')
 
@@ -852,10 +1051,23 @@ function EditView({
     activeProvider === 'elevenlabs'
       ? activeVoiceName || activeVoiceId || '(no voice selected)'
       : 'WaveSpeed (TBD)'
-  const anyBusy = voiceBusy.size > 0 || voiceAllRunning
+  const anyVoiceBusy = voiceBusy.size > 0 || voiceAllRunning
   const sectionTextEmpty = script.sections.every(
     (s) => (s.spokenText ?? '').trim().length === 0
   )
+
+  // Avatar metadata (Phase 1.5).
+  const avatarLabel = activeAvatarName || activeAvatarId || '(no avatar selected)'
+  const anyAvatarBusy = avatarBusy.size > 0 || avatarAllRunning
+  const allVoiceReady = script.sections.every((s) => s.voice?.status === 'ready')
+  const allAvatarReady = script.sections.every((s) => s.avatar?.status === 'ready')
+  const allBusy = anyVoiceBusy || anyAvatarBusy
+  const avatarReadySections = script.sections.filter((s) => s.voice?.status === 'ready')
+  const avatarEstimate = scriptEstimate
+  const avatarEstimateFormatted = avatarEstimate
+    ? `≈ $${avatarEstimate.totalUsd.toFixed(2)}${avatarEstimate.hasApproximations ? '*' : ''}`
+    : '…'
+  const noAvatarSelected = !activeAvatarId || activeAvatarId.trim().length === 0
 
   return (
     <>
@@ -911,16 +1123,20 @@ function EditView({
         </div>
         <button
           type="button"
-          disabled={anyBusy || script.sections.length === 0 || sectionTextEmpty}
+          disabled={allBusy || script.sections.length === 0 || sectionTextEmpty}
           onClick={onGenerateAll}
           title={
             mismatch?.level === 'warn'
               ? `${mismatch.text} (You can still generate.)`
               : 'Generate spoken audio for every section, one after another.'
           }
-          className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover disabled:opacity-50"
+          className={`rounded-md px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+            allVoiceReady
+              ? 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+              : 'bg-accent text-bg hover:bg-accent-hover'
+          }`}
         >
-          {voiceAllRunning ? 'Generating all…' : 'Generate Voice for All Sections'}
+          {voiceAllRunning ? 'Generating voice…' : 'Generate Voice for All Sections'}
         </button>
       </div>
 
@@ -928,6 +1144,90 @@ function EditView({
         <p className="mb-4 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
           {voiceError}
         </p>
+      )}
+
+      {/* Avatar generation toolbar (Phase 1.5) */}
+      <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-elevated p-4">
+        <div className="text-sm text-text-muted">
+          Avatar:{' '}
+          <span className="text-text-secondary">{avatarLabel}</span> ·{' '}
+          <span className="text-text-secondary">{activeAvatarAspect}</span> ·{' '}
+          <span className="text-text-secondary">{activeAvatarResolution}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          {avatarEstimate && (
+            <span className={`text-xs ${avatarEstimate.hasApproximations ? 'text-text-muted' : 'text-text-secondary'}`}>
+              {avatarEstimateFormatted}
+              {avatarEstimate.hasApproximations && ' (est.)'}
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={allBusy || !allVoiceReady || noAvatarSelected || avatarReadySections.length === 0}
+            onClick={() => onSetAvatarConfirmOpen(true)}
+            title={
+              noAvatarSelected
+                ? 'Pick a HeyGen avatar in Settings (Avatar group) first.'
+                : !allVoiceReady
+                  ? 'Generate voice for all sections first.'
+                  : `Generate avatar for ${avatarReadySections.length} voice-ready section(s).`
+            }
+            className={`rounded-md px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+              allVoiceReady && !allAvatarReady && !noAvatarSelected
+                ? 'bg-accent text-bg hover:bg-accent-hover'
+                : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+            }`}
+          >
+            {avatarAllRunning
+              ? 'Generating avatars…'
+              : `Generate Avatar for All Sections${avatarEstimate ? ` (${avatarEstimateFormatted})` : ''}`}
+          </button>
+        </div>
+      </div>
+
+      {avatarError && (
+        <p className="mb-4 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+          {avatarError}
+        </p>
+      )}
+
+      {/* Avatar confirmation modal (E3) */}
+      {avatarConfirmOpen && avatarEstimate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-bg/60">
+          <div className="w-[380px] rounded-lg border border-border bg-surface-elevated p-6 shadow-lg">
+            <h3 className="mb-4 text-lg font-medium text-text-primary">
+              Generate avatars for {avatarReadySections.length} section
+              {avatarReadySections.length !== 1 ? 's' : ''}
+            </h3>
+            <div className="mb-4 flex flex-col gap-2 text-sm text-text-secondary">
+              <p>
+                Estimated cost: <span className="font-medium text-accent">{avatarEstimateFormatted}</span>
+              </p>
+              <p>
+                Avatar: <span className="text-text-primary">{avatarLabel}</span>
+              </p>
+              <p>
+                {activeAvatarResolution} · {activeAvatarAspect} · MP4
+              </p>
+            </div>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => onSetAvatarConfirmOpen(false)}
+                className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={onGenerateAllAvatar}
+                className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover"
+              >
+                Generate
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="flex flex-col gap-3">
@@ -1005,8 +1305,27 @@ function EditView({
               mismatch={mismatch}
               onGenerate={() => onGenerateOne(section.id)}
               onClear={() => onClearVoice(section.id)}
-              registerAudioRef={(el) => registerAudioRef(section.id, el)}
-              onPlay={() => onAudioPlay(section.id)}
+              registerMediaRef={(el) => registerMediaRef(section.id, el)}
+              onPlay={() => onMediaPlay(section.id)}
+            />
+            {/* Per-section avatar controls (Phase 1.5 — G1) */}
+            <SectionAvatarRow
+              section={section}
+              busy={avatarBusy.has(section.id) || avatarAllRunning}
+              videoUrl={videoUrls[section.id] ?? null}
+              livePhase={avatarPhase[section.id] ?? null}
+              avatarName={activeAvatarName}
+              avatarAspect={activeAvatarAspect}
+              avatarResolution={activeAvatarResolution}
+              sectionEstimate={
+                scriptEstimate?.sections.find((r) => r.sectionId === section.id)?.estimate ?? null
+              }
+              noAvatarSelected={noAvatarSelected}
+              onGenerate={() => onGenerateOneAvatar(section.id)}
+              onClear={() => onClearAvatar(section.id)}
+              onOpenSettings={onOpenSettings}
+              registerMediaRef={(el) => registerMediaRef(section.id, el)}
+              onPlay={() => onMediaPlay(section.id)}
             />
           </div>
         ))}
@@ -1061,7 +1380,7 @@ function SectionVoiceRow({
   mismatch,
   onGenerate,
   onClear,
-  registerAudioRef,
+  registerMediaRef,
   onPlay
 }: {
   section: ScriptSection
@@ -1070,7 +1389,7 @@ function SectionVoiceRow({
   mismatch: VoiceMismatch | null
   onGenerate: () => void
   onClear: () => void
-  registerAudioRef: (el: HTMLAudioElement | null) => void
+  registerMediaRef: (el: HTMLMediaElement | null) => void
   onPlay: () => void
 }): JSX.Element {
   const voice: SectionVoice = section.voice
@@ -1112,7 +1431,7 @@ function SectionVoiceRow({
           {status === 'ready' && audioUrl && (
             <audio
               src={audioUrl}
-              ref={(el) => registerAudioRef(el)}
+              ref={(el) => registerMediaRef(el)}
               onPlay={onPlay}
               controls
               preload="none"
@@ -1161,6 +1480,161 @@ function SectionVoiceRow({
       )}
       {status === 'error' && voice.error && (
         <p className="text-xs text-danger">{voice.error}</p>
+      )}
+    </div>
+  )
+}
+
+/* ----------------------------- Avatar row ---------------------------- */
+
+/** Live-phase label used while a section's avatar is being generated. */
+function avatarPhaseLabel(phase: AvatarProgressEvent['phase'] | null): string {
+  if (phase === 'uploading') return 'Uploading audio…'
+  if (phase === 'submitted' || phase === 'rendering') return 'Rendering…'
+  if (phase === 'downloading') return 'Downloading…'
+  return 'Generating…'
+}
+
+function SectionAvatarRow({
+  section,
+  busy,
+  videoUrl,
+  livePhase,
+  avatarName,
+  avatarAspect,
+  avatarResolution,
+  sectionEstimate,
+  noAvatarSelected,
+  onGenerate,
+  onClear,
+  onOpenSettings,
+  registerMediaRef,
+  onPlay
+}: {
+  section: ScriptSection
+  busy: boolean
+  videoUrl: string | null
+  livePhase: AvatarProgressEvent['phase'] | null
+  avatarName: string
+  avatarAspect: AvatarAspectRatio
+  avatarResolution: AvatarResolution
+  sectionEstimate: CostEstimate | null
+  noAvatarSelected: boolean
+  onGenerate: () => void
+  onClear: () => void
+  onOpenSettings: () => void
+  registerMediaRef: (el: HTMLMediaElement | null) => void
+  onPlay: () => void
+}): JSX.Element {
+  const avatar: SectionAvatar = section.avatar
+  const voiceReady = section.voice?.status === 'ready'
+  // Normalize live phase to a display status.
+  const displayStatus: string = busy ? (livePhase ?? 'uploading') : avatar.status
+
+  let chipClass = 'bg-surface text-text-muted'
+  let chipLabel = 'No avatar'
+  if (displayStatus === 'uploading' || displayStatus === 'submitted' || displayStatus === 'rendering' || displayStatus === 'downloading') {
+    chipClass = 'bg-accent/15 text-accent'
+    chipLabel = avatarPhaseLabel(typeof displayStatus === 'string' && ['uploading','submitted','rendering','downloading'].includes(displayStatus) ? displayStatus as AvatarProgressEvent['phase'] : null)
+  } else if (displayStatus === 'ready') {
+    chipClass = 'bg-status-ready/15 text-status-ready'
+    chipLabel = 'Ready'
+  } else if (displayStatus === 'error') {
+    chipClass = 'bg-danger/15 text-danger'
+    chipLabel = 'Error'
+  }
+
+  const tooltip = !voiceReady
+    ? 'Generate voice for this section first.'
+    : noAvatarSelected
+      ? 'Pick a HeyGen avatar in Settings (Avatar group) first.'
+      : 'Generate avatar for this section.'
+
+  const estimateLabel = sectionEstimate
+    ? `≈ $${sectionEstimate.totalUsd.toFixed(2)}${sectionEstimate.confidence === 'approximate' ? '*' : ''} (${sectionEstimate.avatarType === 'unknown' ? 'Avatar' : sectionEstimate.avatarType === 'photo_avatar' ? 'Photo Avatar' : sectionEstimate.avatarType === 'digital_twin' ? 'Digital Twin' : 'Studio Avatar'} · ${Math.round(sectionEstimate.seconds)} sec · ${sectionEstimate.resolution})`
+    : null
+
+  const inFlight = displayStatus !== 'none' && displayStatus !== 'ready' && displayStatus !== 'error'
+
+  return (
+    <div className="mt-2 flex flex-col gap-2 rounded-md border border-border-subtle bg-surface px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span
+          className={`shrink-0 rounded-pill px-2.5 py-0.5 text-xs font-medium ${chipClass}`}
+        >
+          {chipLabel}
+        </span>
+        <div className="flex items-center gap-2">
+          {displayStatus === 'ready' && videoUrl && (
+            <video
+              src={videoUrl}
+              ref={(el) => registerMediaRef(el)}
+              onPlay={onPlay}
+              controls
+              preload="none"
+              className="h-24"
+            />
+          )}
+          {(displayStatus === 'none' || displayStatus === 'error') && (
+            <button
+              type="button"
+              disabled={!voiceReady || noAvatarSelected}
+              onClick={onGenerate}
+              title={tooltip}
+              className="rounded-md bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              Generate Avatar
+            </button>
+          )}
+          {inFlight && (
+            <span className="text-xs text-accent">{chipLabel}</span>
+          )}
+          {displayStatus === 'ready' && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onGenerate}
+                className="rounded-md bg-surface-elevated px-3 py-1.5 text-xs text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+              >
+                Regenerate
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onClear}
+                className="rounded-md px-2 py-1.5 text-xs text-text-muted transition-colors hover:text-danger disabled:opacity-50"
+              >
+                Clear
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {/* Inline cost estimate shown when not yet generated */}
+      {(displayStatus === 'none' || displayStatus === 'error') && estimateLabel && (
+        <p className="text-xs text-text-muted">{estimateLabel}</p>
+      )}
+      {/* Metadata line when ready */}
+      {displayStatus === 'ready' && (
+        <p className="text-xs text-text-muted">
+          {avatar.avatarName || avatar.avatarId || '(unknown)'} ·{' '}
+          {avatar.engineUsed === 'avatar_v' ? 'Avatar V' : avatar.engineUsed === 'avatar_iv' ? 'Avatar IV' : avatar.engineUsed ?? '—'} ·{' '}
+          {avatar.aspectRatio} · {avatar.resolution} · mp4
+        </p>
+      )}
+      {displayStatus === 'error' && avatar.error && (
+        <p className="text-xs text-danger">{avatar.error}</p>
+      )}
+      {/* Choose-avatar link when no avatar selected */}
+      {noAvatarSelected && displayStatus !== 'ready' && (
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="self-start text-xs text-accent hover:underline"
+        >
+          Choose avatar in Settings
+        </button>
       )}
     </div>
   )

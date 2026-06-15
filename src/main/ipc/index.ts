@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import type {
   AppSettingsPatch,
   ObsTestParams,
@@ -33,6 +33,16 @@ import {
   testCurrentProvider,
   listProviderVoices
 } from '../voice/service'
+import {
+  clearAvatarForSection,
+  estimateForScript,
+  generateAvatarForAll,
+  generateAvatarForSection,
+  listAvatars,
+  onAvatarProgress,
+  resolveVideoSource,
+  testAvatarProvider
+} from '../avatar/service'
 
 /**
  * IPC registration (Context/04 §3 + §4).
@@ -69,6 +79,14 @@ import {
  *   av5:voice:generateAll (scriptId) -> VoiceGenerateAllResult
  *   av5:voice:audioPath (scriptId, sectionId) -> VoiceAudioSource
  *   av5:voice:clear     (scriptId, sectionId) -> VoiceGenerateResult
+ *   av5:avatar:test     -> AvatarTestResult
+ *   av5:avatar:listAvatars -> { ok, avatars, reason? }
+ *   av5:avatar:estimate (scriptId, sectionId?) -> ScriptCostEstimate
+ *   av5:avatar:generate (scriptId, sectionId) -> AvatarGenerateResult
+ *   av5:avatar:generateAll (scriptId) -> AvatarGenerateAllResult
+ *   av5:avatar:videoPath (scriptId, sectionId) -> AvatarVideoSource
+ *   av5:avatar:clear    (scriptId, sectionId) -> AvatarGenerateResult
+ *   EVENT av5:avatar:progress { scriptId, sectionId, phase, elapsedSeconds }
  */
 
 const VALID_SECRETS: readonly SecretName[] = [
@@ -206,6 +224,57 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('av5:voice:clear', async (_event, args: unknown) => {
     const { scriptId, sectionId } = readVoiceArgs(args, true)
     return clearForSection({ scriptId, sectionId: sectionId as string })
+  })
+
+  // --- Avatar (HeyGen — Phase 1.5) --------------------------------------
+  ipcMain.handle('av5:avatar:test', async () => {
+    return testAvatarProvider()
+  })
+
+  ipcMain.handle('av5:avatar:listAvatars', async () => {
+    return listAvatars()
+  })
+
+  ipcMain.handle('av5:avatar:estimate', async (_event, args: unknown) => {
+    const o = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>
+    const scriptId = typeof o.scriptId === 'string' ? o.scriptId.trim() : ''
+    if (!scriptId) throw new Error('Invalid script id.')
+    const sectionId =
+      typeof o.sectionId === 'string' && o.sectionId.trim().length > 0
+        ? o.sectionId.trim()
+        : undefined
+    return estimateForScript({ scriptId, sectionId })
+  })
+
+  ipcMain.handle('av5:avatar:generate', async (_event, args: unknown) => {
+    const { scriptId, sectionId } = readVoiceArgs(args, true)
+    return generateAvatarForSection({ scriptId, sectionId: sectionId as string })
+  })
+
+  ipcMain.handle('av5:avatar:generateAll', async (_event, args: unknown) => {
+    const { scriptId } = readVoiceArgs(args, false)
+    return generateAvatarForAll({ scriptId })
+  })
+
+  ipcMain.handle('av5:avatar:videoPath', async (_event, args: unknown) => {
+    const { scriptId, sectionId } = readVoiceArgs(args, true)
+    return resolveVideoSource({ scriptId, sectionId: sectionId as string })
+  })
+
+  ipcMain.handle('av5:avatar:clear', async (_event, args: unknown) => {
+    const { scriptId, sectionId } = readVoiceArgs(args, true)
+    return clearAvatarForSection({ scriptId, sectionId: sectionId as string })
+  })
+
+  // Mid-render progress events. We broadcast to every open BrowserWindow on
+  // the 'av5:avatar:progress' channel; the preload bridge exposes
+  // window.av5.avatar.onProgress() for the renderer to subscribe.
+  onAvatarProgress((event) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('av5:avatar:progress', event)
+      }
+    }
   })
 }
 

@@ -5,6 +5,10 @@ import type {
   AppSettings,
   AppSettingsPatch,
   AppLanguage,
+  AvatarAspectRatio,
+  AvatarProvider,
+  AvatarResolution,
+  AvatarType,
   VoiceProvider
 } from '../../../types'
 
@@ -15,12 +19,11 @@ import type {
  * rename). Secrets are NEVER stored here — the OBS password and API keys live
  * only in the Keychain (see ../keychain).
  *
- * Phase 1.4A: voice provider switched from MiMo to ElevenLabs/WaveSpeed. The
- * normalize() function silently migrates older settings (drops voice.mimo.*,
- * fills in voice.elevenlabs.* / voice.wavespeed.* defaults). Schema bumped 2->3.
+ * Phase 1.5: added `avatar` (HeyGen) section. Schema bumped 3->4. normalize()
+ * silently fills the avatar defaults for older settings.
  */
 
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
 
 const VALID_VOICE_PROVIDERS: readonly VoiceProvider[] = ['elevenlabs', 'wavespeed']
 
@@ -30,6 +33,16 @@ const VALID_ELEVENLABS_MODELS: readonly string[] = [
   'eleven_turbo_v2_5',
   'eleven_turbo_v2',
   'eleven_monolingual_v1'
+]
+
+const VALID_AVATAR_PROVIDERS: readonly AvatarProvider[] = ['heygen']
+const VALID_AVATAR_ASPECTS: readonly AvatarAspectRatio[] = ['9:16', '16:9', '1:1']
+const VALID_AVATAR_RESOLUTIONS: readonly AvatarResolution[] = ['720p', '1080p']
+const VALID_AVATAR_TYPES: readonly AvatarType[] = [
+  'photo_avatar',
+  'digital_twin',
+  'studio_avatar',
+  'unknown'
 ]
 
 const SETTINGS_DEFAULTS: Omit<AppSettings, 'createdAt' | 'updatedAt'> = {
@@ -56,6 +69,17 @@ const SETTINGS_DEFAULTS: Omit<AppSettings, 'createdAt' | 'updatedAt'> = {
       model: '',
       voiceId: ''
     }
+  },
+  avatar: {
+    provider: 'heygen',
+    heygen: {
+      avatarId: '',
+      avatarName: '',
+      avatarType: undefined,
+      aspectRatio: '9:16',
+      resolution: '1080p',
+      preferAvatarV: true
+    }
   }
 }
 
@@ -77,6 +101,22 @@ function isVoiceProvider(v: unknown): v is VoiceProvider {
 
 function isElevenLabsModel(v: unknown): v is string {
   return typeof v === 'string' && VALID_ELEVENLABS_MODELS.includes(v)
+}
+
+function isAvatarProvider(v: unknown): v is AvatarProvider {
+  return VALID_AVATAR_PROVIDERS.includes(v as AvatarProvider)
+}
+
+function isAvatarAspect(v: unknown): v is AvatarAspectRatio {
+  return VALID_AVATAR_ASPECTS.includes(v as AvatarAspectRatio)
+}
+
+function isAvatarResolution(v: unknown): v is AvatarResolution {
+  return VALID_AVATAR_RESOLUTIONS.includes(v as AvatarResolution)
+}
+
+function isAvatarType(v: unknown): v is AvatarType {
+  return VALID_AVATAR_TYPES.includes(v as AvatarType)
 }
 
 function trimmedString(v: unknown): string | null {
@@ -105,6 +145,13 @@ function normalize(raw: unknown): AppSettings {
     : {}) as Record<string, unknown>
   const wave = (voice.wavespeed && typeof voice.wavespeed === 'object'
     ? voice.wavespeed
+    : {}) as Record<string, unknown>
+  const avatar = (obj.avatar && typeof obj.avatar === 'object' ? obj.avatar : {}) as Record<
+    string,
+    unknown
+  >
+  const heygen = (avatar.heygen && typeof avatar.heygen === 'object'
+    ? avatar.heygen
     : {}) as Record<string, unknown>
 
   const port = Number(obs.port)
@@ -149,6 +196,30 @@ function normalize(raw: unknown): AppSettings {
       wavespeed: {
         model: trimmedString(wave.model) ?? SETTINGS_DEFAULTS.voice.wavespeed.model,
         voiceId: trimmedString(wave.voiceId) ?? SETTINGS_DEFAULTS.voice.wavespeed.voiceId
+      }
+    },
+    avatar: {
+      provider: isAvatarProvider(avatar.provider)
+        ? avatar.provider
+        : SETTINGS_DEFAULTS.avatar.provider,
+      heygen: {
+        avatarId:
+          trimmedString(heygen.avatarId) ?? SETTINGS_DEFAULTS.avatar.heygen.avatarId,
+        avatarName:
+          typeof heygen.avatarName === 'string'
+            ? heygen.avatarName
+            : SETTINGS_DEFAULTS.avatar.heygen.avatarName,
+        avatarType: isAvatarType(heygen.avatarType) ? heygen.avatarType : undefined,
+        aspectRatio: isAvatarAspect(heygen.aspectRatio)
+          ? heygen.aspectRatio
+          : SETTINGS_DEFAULTS.avatar.heygen.aspectRatio,
+        resolution: isAvatarResolution(heygen.resolution)
+          ? heygen.resolution
+          : SETTINGS_DEFAULTS.avatar.heygen.resolution,
+        preferAvatarV:
+          typeof heygen.preferAvatarV === 'boolean'
+            ? heygen.preferAvatarV
+            : SETTINGS_DEFAULTS.avatar.heygen.preferAvatarV
       }
     },
     createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : nowIso(),
@@ -245,6 +316,35 @@ export async function updateSettings(patch: AppSettingsPatch): Promise<AppSettin
         }
         if (typeof wavePatch.voiceId === 'string') {
           next.voice.wavespeed.voiceId = wavePatch.voiceId.trim()
+        }
+      }
+    }
+    if (patch.avatar && typeof patch.avatar === 'object') {
+      if (isAvatarProvider(patch.avatar.provider)) {
+        next.avatar.provider = patch.avatar.provider
+      }
+      const heygenPatch = patch.avatar.heygen
+      if (heygenPatch && typeof heygenPatch === 'object') {
+        if (typeof heygenPatch.avatarId === 'string') {
+          // Empty string allowed to clear the selection.
+          next.avatar.heygen.avatarId = heygenPatch.avatarId.trim()
+        }
+        if (typeof heygenPatch.avatarName === 'string') {
+          next.avatar.heygen.avatarName = heygenPatch.avatarName
+        }
+        if (isAvatarType(heygenPatch.avatarType)) {
+          next.avatar.heygen.avatarType = heygenPatch.avatarType
+        } else if (heygenPatch.avatarType === undefined) {
+          next.avatar.heygen.avatarType = undefined
+        }
+        if (isAvatarAspect(heygenPatch.aspectRatio)) {
+          next.avatar.heygen.aspectRatio = heygenPatch.aspectRatio
+        }
+        if (isAvatarResolution(heygenPatch.resolution)) {
+          next.avatar.heygen.resolution = heygenPatch.resolution
+        }
+        if (typeof heygenPatch.preferAvatarV === 'boolean') {
+          next.avatar.heygen.preferAvatarV = heygenPatch.preferAvatarV
         }
       }
     }

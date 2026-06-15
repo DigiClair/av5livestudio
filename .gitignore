@@ -24,6 +24,9 @@ secure/
 # Per-section voice audio (lives under userData; defensive belt+braces — Phase 1.4)
 audio/
 
+# Per-section avatar video (lives under userData; defensive belt+braces — Phase 1.5)
+video/
+
 # Logs
 *.log
 npm-debug.log*

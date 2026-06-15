@@ -1,9 +1,16 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { IpcRendererEvent } from 'electron'
 import type {
   AppSettings,
   AppSettingsPatch,
   Av5Bridge,
+  AvatarGenerateAllResult,
+  AvatarGenerateResult,
+  AvatarProgressEvent,
+  AvatarTestResult,
+  AvatarVideoSource,
   ElevenLabsVoiceEntry,
+  HeyGenAvatarEntry,
   LlmTestResult,
   ObsTestParams,
   ObsTestResult,
@@ -11,6 +18,7 @@ import type {
   ProductInput,
   ProductSummary,
   Script,
+  ScriptCostEstimate,
   ScriptGenerateParams,
   ScriptInput,
   ScriptSummary,
@@ -89,6 +97,37 @@ const av5: Av5Bridge = {
       ipcRenderer.invoke('av5:voice:audioPath', { scriptId, sectionId }),
     clear: (scriptId: string, sectionId: string): Promise<VoiceGenerateResult> =>
       ipcRenderer.invoke('av5:voice:clear', { scriptId, sectionId })
+  },
+  avatar: {
+    test: (): Promise<AvatarTestResult> => ipcRenderer.invoke('av5:avatar:test'),
+    listAvatars: (): Promise<{
+      ok: boolean
+      avatars: HeyGenAvatarEntry[]
+      reason?: string
+    }> => ipcRenderer.invoke('av5:avatar:listAvatars'),
+    estimate: (scriptId: string, sectionId?: string): Promise<ScriptCostEstimate> =>
+      ipcRenderer.invoke('av5:avatar:estimate', { scriptId, sectionId }),
+    generate: (scriptId: string, sectionId: string): Promise<AvatarGenerateResult> =>
+      ipcRenderer.invoke('av5:avatar:generate', { scriptId, sectionId }),
+    generateAll: (scriptId: string): Promise<AvatarGenerateAllResult> =>
+      ipcRenderer.invoke('av5:avatar:generateAll', { scriptId }),
+    videoPath: (scriptId: string, sectionId: string): Promise<AvatarVideoSource> =>
+      ipcRenderer.invoke('av5:avatar:videoPath', { scriptId, sectionId }),
+    clear: (scriptId: string, sectionId: string): Promise<AvatarGenerateResult> =>
+      ipcRenderer.invoke('av5:avatar:clear', { scriptId, sectionId }),
+    onProgress: (callback: (event: AvatarProgressEvent) => void): (() => void) => {
+      const handler = (_e: IpcRendererEvent, event: AvatarProgressEvent): void => {
+        try {
+          callback(event)
+        } catch {
+          /* swallow renderer-side listener errors */
+        }
+      }
+      ipcRenderer.on('av5:avatar:progress', handler)
+      return () => {
+        ipcRenderer.removeListener('av5:avatar:progress', handler)
+      }
+    }
   }
 }
 

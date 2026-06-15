@@ -5,9 +5,14 @@ import {
   registerAv5AudioHandler,
   registerAv5AudioPrivilege
 } from './voice/protocol'
+import {
+  registerAv5VideoHandler,
+  registerAv5VideoPrivilege
+} from './avatar/protocol'
 
 // Privileged scheme registration must happen BEFORE app.whenReady().
 registerAv5AudioPrivilege()
+registerAv5VideoPrivilege()
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -54,6 +59,9 @@ app.whenReady().then(() => {
   // Custom av5audio:// protocol that streams per-section audio from userData
   // — Phase 1.4 renderer playback (Context/04 §3).
   registerAv5AudioHandler()
+  // Custom av5video:// protocol that streams per-section avatar videos from
+  // userData — Phase 1.5 (Context/04 §3).
+  registerAv5VideoHandler()
 
   createWindow()
 

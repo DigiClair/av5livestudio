@@ -4,14 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--
-      Content Security Policy: no remote code or connections in Phase 1.0.
-      Fonts are bundled locally (@fontsource), so no external font origins are
-      needed. Future phases that call AI providers will widen connect-src to the
-      three known endpoints only (see Context/04 §3).
+      Content Security Policy.
+      - script/style/font/connect: no remote code or connections (all AI calls
+        live in main, not the renderer).
+      - img-src widened to https: so HeyGen avatar preview thumbnails (served
+        from HeyGen's CDN) render in the Settings picker (Phase 1.5). data:
+        kept for inline icons.
+      - media-src includes the custom av5audio:// (Phase 1.4) and av5video://
+        (Phase 1.5) protocols. Without av5video: in this list the <video>
+        element silently refuses to play even though the protocol handler
+        returns 200 — the Phase 1.4 lesson learned.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; media-src 'self' av5audio:;"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; media-src 'self' av5audio: av5video:;"
     />
     <title>AV5LiveStudio</title>
   </head>

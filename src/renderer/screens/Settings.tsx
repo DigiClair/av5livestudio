@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react'
 import type {
   AppLanguage,
   ApiKeyName,
+  AvatarAspectRatio,
+  AvatarResolution,
+  AvatarTestResult,
   ElevenLabsVoiceEntry,
+  HeyGenAvatarEntry,
   LlmTestResult,
   ObsTestResult,
   SecretName,
@@ -66,6 +70,20 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
   const [voiceTesting, setVoiceTesting] = useState(false)
   const [voiceResult, setVoiceResult] = useState<VoiceTestResult | null>(null)
 
+  // Avatar / HeyGen (Phase 1.5) — non-secret settings.
+  const [avatarId, setAvatarId] = useState<string>('')
+  const [avatarName, setAvatarName] = useState<string>('')
+  const [avatarAspect, setAvatarAspect] = useState<AvatarAspectRatio>('9:16')
+  const [avatarResolution, setAvatarResolution] = useState<AvatarResolution>('1080p')
+  const [preferAvatarV, setPreferAvatarV] = useState<boolean>(true)
+  const [avatarList, setAvatarList] = useState<HeyGenAvatarEntry[]>([])
+  const [avatarListBusy, setAvatarListBusy] = useState(false)
+  const [avatarListError, setAvatarListError] = useState<string | null>(null)
+  const [avatarSaved, setAvatarSaved] = useState(false)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [avatarTesting, setAvatarTesting] = useState(false)
+  const [avatarResult, setAvatarResult] = useState<AvatarTestResult | null>(null)
+
   // WaveSpeed read-only key test (Phase 1.1A).
   const [wsTesting, setWsTesting] = useState(false)
   const [wsResult, setWsResult] = useState<WaveSpeedTestResult | null>(null)
@@ -111,6 +129,11 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
         setElevenVoiceId(s.voice.elevenlabs.voiceId)
         setElevenVoiceName(s.voice.elevenlabs.voiceName)
         setElevenModelId(s.voice.elevenlabs.modelId)
+        setAvatarId(s.avatar.heygen.avatarId)
+        setAvatarName(s.avatar.heygen.avatarName)
+        setAvatarAspect(s.avatar.heygen.aspectRatio)
+        setAvatarResolution(s.avatar.heygen.resolution)
+        setPreferAvatarV(s.avatar.heygen.preferAvatarV)
         setStatus(keyStatus)
       } catch {
         if (active) setKeyError('Could not load your saved settings.')
@@ -289,6 +312,80 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
     } finally {
       setVoiceListBusy(false)
     }
+  }
+
+  async function saveAvatarSettings(): Promise<void> {
+    setAvatarBusy(true)
+    setAvatarSaved(false)
+    setAvatarResult(null)
+    try {
+      // Look up the avatar's type from the fetched list (if any) so the cost
+      // estimate is accurate without an extra round trip later.
+      const match = avatarList.find((a) => a.avatarId === avatarId)
+      await window.av5.settings.set({
+        avatar: {
+          provider: 'heygen',
+          heygen: {
+            avatarId,
+            avatarName,
+            avatarType: match?.avatarType,
+            aspectRatio: avatarAspect,
+            resolution: avatarResolution,
+            preferAvatarV
+          }
+        }
+      })
+      setAvatarSaved(true)
+    } catch {
+      setAvatarSaved(false)
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
+  async function testAvatar(): Promise<void> {
+    setAvatarTesting(true)
+    setAvatarResult(null)
+    try {
+      // Persist current avatar settings first so the probe runs against
+      // what's on screen.
+      await saveAvatarSettings()
+      setAvatarResult(await window.av5.avatar.test())
+    } catch {
+      setAvatarResult({ ok: false, reason: 'Something went wrong running the test.' })
+    } finally {
+      setAvatarTesting(false)
+    }
+  }
+
+  async function fetchAvatars(): Promise<void> {
+    setAvatarListBusy(true)
+    setAvatarListError(null)
+    try {
+      const result = await window.av5.avatar.listAvatars()
+      if (result.ok) {
+        setAvatarList(result.avatars)
+        // If nothing selected yet, pick the first private one (or first overall).
+        if (!avatarId && result.avatars.length > 0) {
+          const first = result.avatars[0]
+          setAvatarId(first.avatarId)
+          setAvatarName(first.name)
+          setAvatarSaved(false)
+        }
+      } else {
+        setAvatarListError(result.reason ?? 'Could not fetch avatars.')
+      }
+    } catch {
+      setAvatarListError('Could not fetch avatars.')
+    } finally {
+      setAvatarListBusy(false)
+    }
+  }
+
+  function selectAvatar(entry: HeyGenAvatarEntry): void {
+    setAvatarId(entry.avatarId)
+    setAvatarName(entry.name)
+    setAvatarSaved(false)
   }
 
   async function testLlm(): Promise<void> {
@@ -799,7 +896,222 @@ function Settings({ onBack }: SettingsProps): JSX.Element {
                   }`}
                   aria-hidden="true"
                 />
-                {voiceResult.ok ? voiceResult.note : voiceResult.reason}
+                 {voiceResult.ok ? voiceResult.note : voiceResult.reason}
+              </span>
+            )}
+          </div>
+        </section>
+
+        {/* AVATAR (Phase 1.5) */}
+        <section className="mb-8 rounded-lg border border-border bg-surface-elevated p-6">
+          <h2 className="text-xl font-medium">Avatar</h2>
+          <p className="mt-1 text-sm text-text-muted">
+            HeyGen avatar that lip-syncs to each section&apos;s voice. The
+            HeyGen key is managed in the API Keys section above.
+          </p>
+
+          {/* Selected avatar preview */}
+          {avatarId && (
+            <div className="mt-5 flex items-center gap-4 rounded-md border border-border-subtle bg-surface p-3">
+              {avatarList.find((a) => a.avatarId === avatarId)?.previewImageUrl ? (
+                <img
+                  src={
+                    avatarList.find((a) => a.avatarId === avatarId)?.previewImageUrl
+                  }
+                  alt=""
+                  className="h-12 w-12 rounded-md object-cover"
+                />
+              ) : (
+                <div
+                  className="h-12 w-12 rounded-md bg-surface-elevated"
+                  aria-hidden="true"
+                />
+              )}
+              <div className="flex-1">
+                <p className="text-sm font-medium text-text-primary">
+                  {avatarName || avatarId}
+                </p>
+                <p className="text-xs text-text-muted">
+                  Selected · {avatarAspect} · {avatarResolution}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Fetch + grid */}
+          <div className="mt-5 flex items-center gap-3">
+            <button
+              type="button"
+              disabled={avatarListBusy || status.heygen !== 'set'}
+              onClick={() => void fetchAvatars()}
+              title={
+                status.heygen === 'set'
+                  ? 'Refresh the avatar list from HeyGen.'
+                  : 'Save a HeyGen key first.'
+              }
+              className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {avatarListBusy
+                ? 'Fetching…'
+                : avatarList.length === 0
+                  ? 'Fetch avatars'
+                  : 'Refresh avatars'}
+            </button>
+            {avatarListError && (
+              <span className="text-xs text-danger">{avatarListError}</span>
+            )}
+            {avatarList.length > 0 && (
+              <span className="text-xs text-text-muted">
+                {avatarList.length} avatars · ★ private · V = Avatar V supported
+              </span>
+            )}
+          </div>
+
+          {avatarList.length > 0 && (
+            <div className="mt-4 grid grid-cols-3 gap-3">
+              {avatarList.map((a) => {
+                const selected = a.avatarId === avatarId
+                return (
+                  <button
+                    key={a.avatarId}
+                    type="button"
+                    onClick={() => selectAvatar(a)}
+                    className={`flex flex-col items-start gap-2 rounded-md border p-3 text-left transition-colors ${
+                      selected
+                        ? 'border-accent bg-accent/10'
+                        : 'border-border bg-surface hover:bg-surface-hover'
+                    }`}
+                  >
+                    <div className="relative w-full">
+                      {a.previewImageUrl ? (
+                        <img
+                          src={a.previewImageUrl}
+                          alt=""
+                          className="h-24 w-full rounded-md object-cover"
+                        />
+                      ) : (
+                        <div
+                          className="h-24 w-full rounded-md bg-surface-elevated"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div className="absolute right-1 top-1 flex gap-1">
+                        {a.ownership === 'private' && (
+                          <span className="rounded-pill bg-bg/80 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                            ★ Yours
+                          </span>
+                        )}
+                        {a.supportsAvatarV && (
+                          <span className="rounded-pill bg-accent/90 px-1.5 py-0.5 text-[10px] font-medium text-bg">
+                            V
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-sm font-medium text-text-primary">{a.name}</p>
+                    {a.gender && (
+                      <p className="text-xs text-text-muted">{a.gender}</p>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Aspect / Resolution / Engine preference */}
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium uppercase tracking-[0.04em] text-text-muted">
+                Aspect ratio
+              </label>
+              <select
+                value={avatarAspect}
+                onChange={(e) => {
+                  setAvatarAspect(e.target.value as AvatarAspectRatio)
+                  setAvatarSaved(false)
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2.5 text-sm focus:border-accent focus:outline-none"
+              >
+                <option value="9:16">9:16 (vertical / TikTok)</option>
+                <option value="16:9">16:9 (landscape)</option>
+                <option value="1:1">1:1 (square)</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium uppercase tracking-[0.04em] text-text-muted">
+                Resolution
+              </label>
+              <select
+                value={avatarResolution}
+                onChange={(e) => {
+                  setAvatarResolution(e.target.value as AvatarResolution)
+                  setAvatarSaved(false)
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2.5 text-sm focus:border-accent focus:outline-none"
+              >
+                <option value="1080p">1080p</option>
+                <option value="720p">720p</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-start gap-3">
+            <input
+              id="prefer-avatar-v"
+              type="checkbox"
+              checked={preferAvatarV}
+              onChange={(e) => {
+                setPreferAvatarV(e.target.checked)
+                setAvatarSaved(false)
+              }}
+              className="mt-1 h-4 w-4 rounded border-border bg-surface text-accent focus:ring-accent"
+            />
+            <label htmlFor="prefer-avatar-v" className="text-sm text-text-secondary">
+              Use Avatar V when supported
+              <span className="ml-2 text-text-muted">
+                (newer engine — better quality where available; falls back to
+                Avatar IV automatically)
+              </span>
+            </label>
+          </div>
+
+          {/* Save / Test */}
+          <div className="mt-6 flex items-center gap-4">
+            <button
+              type="button"
+              disabled={avatarBusy}
+              onClick={() => void saveAvatarSettings()}
+              className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {avatarBusy ? 'Saving…' : 'Save avatar settings'}
+            </button>
+            <button
+              type="button"
+              disabled={avatarTesting || status.heygen !== 'set'}
+              onClick={() => void testAvatar()}
+              title={
+                status.heygen === 'set'
+                  ? 'Probe HeyGen (no render, no credits spent).'
+                  : 'Save a HeyGen key first.'
+              }
+              className="rounded-md bg-surface px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              {avatarTesting ? 'Testing…' : 'Test connection'}
+            </button>
+            {avatarSaved && <span className="text-sm text-status-ready">Saved</span>}
+            {avatarResult && (
+              <span
+                className={`flex items-center gap-2 text-sm ${
+                  avatarResult.ok ? 'text-status-ready' : 'text-danger'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-pill ${
+                    avatarResult.ok ? 'bg-status-ready' : 'bg-danger'
+                  }`}
+                  aria-hidden="true"
+                />
+                {avatarResult.ok ? avatarResult.note : avatarResult.reason}
               </span>
             )}
           </div>

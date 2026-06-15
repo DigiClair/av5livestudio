@@ -4,11 +4,17 @@ import { join } from 'path'
 import { randomUUID } from 'crypto'
 import type {
   AppLanguage,
+  AvatarAspectRatio,
+  AvatarEngine,
+  AvatarProvider,
+  AvatarResolution,
   Script,
   ScriptInput,
   ScriptSection,
   ScriptStatus,
   ScriptSummary,
+  SectionAvatar,
+  SectionAvatarStatus,
   SectionType,
   SectionVoice,
   SectionVoiceStatus,
@@ -16,6 +22,7 @@ import type {
   VoiceProvider
 } from '../../../types'
 import { deleteScriptAudioDir } from './audio'
+import { deleteScriptVideoDir } from './video'
 
 /**
  * Script storage (Context/01 §5, Context/04 §5).
@@ -27,7 +34,7 @@ import { deleteScriptAudioDir } from './audio'
  * pattern as products. Plain script knowledge, no secrets.
  */
 
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 
 const VALID_VOICE_STATUSES: readonly SectionVoiceStatus[] = [
   'none',
@@ -39,6 +46,20 @@ const VALID_VOICE_STATUSES: readonly SectionVoiceStatus[] = [
 const VALID_VOICE_PROVIDERS: readonly VoiceProvider[] = ['elevenlabs', 'wavespeed']
 
 const VALID_VOICE_FORMATS: readonly VoiceFormat[] = ['wav', 'mp3']
+
+const VALID_AVATAR_STATUSES: readonly SectionAvatarStatus[] = [
+  'none',
+  'uploading',
+  'rendering',
+  'downloading',
+  'ready',
+  'error'
+]
+
+const VALID_AVATAR_PROVIDERS: readonly AvatarProvider[] = ['heygen']
+const VALID_AVATAR_ASPECTS: readonly AvatarAspectRatio[] = ['9:16', '16:9', '1:1']
+const VALID_AVATAR_RESOLUTIONS: readonly AvatarResolution[] = ['720p', '1080p']
+const VALID_AVATAR_ENGINES: readonly AvatarEngine[] = ['avatar_iv', 'avatar_v']
 
 function defaultSectionVoice(): SectionVoice {
   return {
@@ -62,6 +83,69 @@ function isVoiceProvider(v: unknown): v is VoiceProvider {
 }
 function isVoiceFormat(v: unknown): v is VoiceFormat {
   return VALID_VOICE_FORMATS.includes(v as VoiceFormat)
+}
+function isAvatarStatus(v: unknown): v is SectionAvatarStatus {
+  return VALID_AVATAR_STATUSES.includes(v as SectionAvatarStatus)
+}
+function isAvatarProvider(v: unknown): v is AvatarProvider {
+  return VALID_AVATAR_PROVIDERS.includes(v as AvatarProvider)
+}
+function isAvatarAspect(v: unknown): v is AvatarAspectRatio {
+  return VALID_AVATAR_ASPECTS.includes(v as AvatarAspectRatio)
+}
+function isAvatarResolution(v: unknown): v is AvatarResolution {
+  return VALID_AVATAR_RESOLUTIONS.includes(v as AvatarResolution)
+}
+function isAvatarEngine(v: unknown): v is AvatarEngine {
+  return VALID_AVATAR_ENGINES.includes(v as AvatarEngine)
+}
+
+function defaultSectionAvatar(): SectionAvatar {
+  return {
+    status: 'none',
+    provider: 'heygen',
+    avatarId: '',
+    avatarName: '',
+    aspectRatio: '9:16',
+    resolution: '1080p',
+    engineUsed: null,
+    path: null,
+    heygenVideoId: null,
+    heygenAssetId: null,
+    durationMs: null,
+    generatedAt: null,
+    error: null
+  }
+}
+
+/** Coerce arbitrary JSON into a well-formed SectionAvatar (Phase 1.5 migration). */
+function normalizeSectionAvatar(raw: unknown): SectionAvatar {
+  if (!raw || typeof raw !== 'object') return defaultSectionAvatar()
+  const o = raw as Record<string, unknown>
+  return {
+    status: isAvatarStatus(o.status) ? o.status : 'none',
+    provider: isAvatarProvider(o.provider) ? o.provider : 'heygen',
+    avatarId: typeof o.avatarId === 'string' ? o.avatarId : '',
+    avatarName: typeof o.avatarName === 'string' ? o.avatarName : '',
+    aspectRatio: isAvatarAspect(o.aspectRatio) ? o.aspectRatio : '9:16',
+    resolution: isAvatarResolution(o.resolution) ? o.resolution : '1080p',
+    engineUsed: isAvatarEngine(o.engineUsed) ? o.engineUsed : null,
+    path: typeof o.path === 'string' && o.path.length > 0 ? o.path : null,
+    heygenVideoId:
+      typeof o.heygenVideoId === 'string' && o.heygenVideoId.length > 0
+        ? o.heygenVideoId
+        : null,
+    heygenAssetId:
+      typeof o.heygenAssetId === 'string' && o.heygenAssetId.length > 0
+        ? o.heygenAssetId
+        : null,
+    durationMs:
+      typeof o.durationMs === 'number' && Number.isFinite(o.durationMs)
+        ? o.durationMs
+        : null,
+    generatedAt: typeof o.generatedAt === 'string' ? o.generatedAt : null,
+    error: typeof o.error === 'string' && o.error.length > 0 ? o.error : null
+  }
 }
 
 /** Coerce arbitrary JSON into a well-formed SectionVoice (Phase 1.4 migration). */
@@ -158,7 +242,8 @@ function normalizeSections(raw: unknown): ScriptSection[] {
           ? s.visualCue
           : undefined,
       order: Number.isInteger(s.order) ? (s.order as number) : index,
-      voice: normalizeSectionVoice(s.voice)
+      voice: normalizeSectionVoice(s.voice),
+      avatar: normalizeSectionAvatar(s.avatar)
     }))
     .sort((a, b) => a.order - b.order)
     .map((s, index) => ({ ...s, order: index }))
@@ -183,27 +268,40 @@ function normalize(raw: unknown, id: string, createdAt: string): Script {
 }
 
 /**
- * Recompute the script-level status from per-section voice statuses
- * (Phase 1.4 — Context/04 done-rules):
- *   - if every section is voice.ready  -> bump 'generated' to 'voice_ready'
- *   - if any section is not ready      -> demote 'voice_ready' back to 'generated'
- *   - 'draft', 'avatar_ready', 'live_ready' are left alone (out of scope here)
+ * Recompute the script-level status from per-section voice + avatar statuses
+ * (Phase 1.4/1.5 — Context/04 done-rules):
+ *
+ *   draft -> generated -> voice_ready -> avatar_ready
+ *
+ * Promotion rules:
+ *   - generated   -> voice_ready  when every section voice.status === 'ready'
+ *   - voice_ready -> avatar_ready when every section avatar.status === 'ready'
+ *
+ * Demotion rules (when a section's manifest goes away or errors):
+ *   - voice_ready -> generated   when any section voice.status != 'ready'
+ *   - avatar_ready -> voice_ready when any section avatar.status != 'ready'
+ *     (and voice still all-ready) — falls further to 'generated' if voice
+ *     also slips on the same tick.
+ *
+ * 'draft' and 'live_ready' are never auto-changed.
  */
 export function recomputeAggregateStatus(script: Script): Script {
-  if (script.status !== 'generated' && script.status !== 'voice_ready') {
-    return script
-  }
+  if (script.status === 'draft' || script.status === 'live_ready') return script
   if (script.sections.length === 0) {
-    return script.status === 'voice_ready' ? { ...script, status: 'generated' } : script
+    // No sections = nothing to be ready about; collapse back to 'generated'
+    // unless we're already at draft/live_ready.
+    return script.status === 'generated' ? script : { ...script, status: 'generated' }
   }
-  const allReady = script.sections.every((s) => s.voice?.status === 'ready')
-  if (allReady && script.status === 'generated') {
-    return { ...script, status: 'voice_ready' }
-  }
-  if (!allReady && script.status === 'voice_ready') {
-    return { ...script, status: 'generated' }
-  }
-  return script
+  const allVoiceReady = script.sections.every((s) => s.voice?.status === 'ready')
+  const allAvatarReady = script.sections.every((s) => s.avatar?.status === 'ready')
+
+  let next: ScriptStatus
+  if (allVoiceReady && allAvatarReady) next = 'avatar_ready'
+  else if (allVoiceReady) next = 'voice_ready'
+  else next = 'generated'
+
+  if (next === script.status) return script
+  return { ...script, status: next }
 }
 
 async function writeAtomic(script: Script): Promise<void> {
@@ -295,4 +393,6 @@ export async function deleteScript(id: string): Promise<void> {
   })
   // Phase 1.4: tear down any per-section audio that lived alongside the script.
   await deleteScriptAudioDir(id)
+  // Phase 1.5: tear down any per-section video that lived alongside the script.
+  await deleteScriptVideoDir(id)
 }
