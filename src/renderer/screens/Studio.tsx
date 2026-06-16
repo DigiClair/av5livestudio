@@ -53,6 +53,7 @@ function Studio({ onBack, onOpenScripts, onOpenSettings }: StudioProps): JSX.Ele
   const [session, setSession] = useState<StudioSession | null>(null)
   const [previewFrame, setPreviewFrame] = useState<StudioPreviewFrame | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     void (async () => {
@@ -116,8 +117,23 @@ function Studio({ onBack, onOpenScripts, onOpenSettings }: StudioProps): JSX.Ele
 
   const handleStartSession = async () => {
     if (!script || !firstReadySection) return
+    setError(null)
     setIsLoading(true)
     try {
+      // Pre-flight: check OBS connection using saved settings
+      const settings = await window.av5.settings.get()
+      const obsResult = await window.av5.obs.test({
+        host: settings.obs.host,
+        port: settings.obs.port
+      })
+      if (!obsResult.ok) {
+        setError(
+          obsResult.reason === 'Could not connect to OBS'
+            ? 'OBS is not connected. Please open OBS and ensure the WebSocket server is running on port 4455, then try again.'
+            : obsResult.reason ?? 'Could not connect to OBS. Check that OBS is running with WebSocket enabled.'
+        )
+        return
+      }
       const result = await window.av5.studio.start({
         scriptId: script.id,
         sectionId: firstReadySection.id
@@ -125,6 +141,11 @@ function Studio({ onBack, onOpenScripts, onOpenSettings }: StudioProps): JSX.Ele
       setSession(result)
     } catch (error) {
       console.error('Failed to start studio session:', error)
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Something went wrong starting the session. Please try again.'
+      )
     } finally {
       setIsLoading(false)
     }
@@ -133,32 +154,43 @@ function Studio({ onBack, onOpenScripts, onOpenSettings }: StudioProps): JSX.Ele
   const handleStopSession = async () => {
     try {
       await window.av5.studio.stop()
-    } catch (error) {
-      console.error('Failed to stop session:', error)
+    } catch (err) {
+      console.error('Failed to stop session:', err)
+      setError('Could not end the session cleanly. You may need to restart the app.')
     }
   }
 
   const handleGoLive = async () => {
+    setError(null)
     try {
       await window.av5.studio.goLive()
-    } catch (error) {
-      console.error('Failed to go live:', error)
+    } catch (err) {
+      console.error('Failed to go live:', err)
+      setError(
+        err instanceof Error
+          ? `Could not go live: ${err.message}`
+          : 'Could not go live. Check OBS settings and stream configuration.'
+      )
     }
   }
 
   const handleStopLive = async () => {
+    setError(null)
     try {
       await window.av5.studio.stopLive()
-    } catch (error) {
-      console.error('Failed to stop live:', error)
+    } catch (err) {
+      console.error('Failed to stop live:', err)
+      setError('Could not stop the live stream cleanly.')
     }
   }
 
   const handleSwitchSection = async (sectionId: string) => {
+    setError(null)
     try {
       await window.av5.studio.switchSection(sectionId)
-    } catch (error) {
-      console.error('Failed to switch section:', error)
+    } catch (err) {
+      console.error('Failed to switch section:', err)
+      setError('Could not switch to that section. Try again.')
     }
   }
 
@@ -172,9 +204,9 @@ function Studio({ onBack, onOpenScripts, onOpenSettings }: StudioProps): JSX.Ele
         <div className="flex-1">
           <PipelineStepper
             active="studio"
+            completed={['product', 'script', 'voice', 'avatar']}
             onProductClick={onBack}
             onScriptClick={onOpenScripts}
-            onStudioClick={() => {}}
           />
         </div>
         <button
@@ -246,6 +278,12 @@ function Studio({ onBack, onOpenScripts, onOpenSettings }: StudioProps): JSX.Ele
               {isError && session?.error && (
                 <div className="rounded-md border border-danger bg-surface p-4">
                   <p className="text-sm text-danger">{session.error}</p>
+                </div>
+              )}
+
+              {error && (
+                <div className="rounded-md border border-danger bg-surface p-4">
+                  <p className="text-sm text-danger">{error}</p>
                 </div>
               )}
             </div>

@@ -21,6 +21,7 @@ function Home({ onOpenSettings, onOpenProducts, onOpenScripts, onOpenStudio }: H
         <div className="flex-1">
           <PipelineStepper
             active="product"
+            completed={[]}
             onProductClick={onOpenProducts}
             onScriptClick={onOpenScripts}
             onStudioClick={onOpenStudio}

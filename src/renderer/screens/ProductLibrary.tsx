@@ -114,7 +114,7 @@ function ProductLibrary({ onBack, onOpenScripts }: ProductLibraryProps): JSX.Ele
       {/* Chrome */}
       <div className="flex items-center justify-between border-b border-border-subtle pr-10">
         <div className="flex-1">
-          <PipelineStepper active="product" onScriptClick={onOpenScripts} />
+          <PipelineStepper active="product" completed={[]} onScriptClick={onOpenScripts} />
         </div>
         <button
           type="button"

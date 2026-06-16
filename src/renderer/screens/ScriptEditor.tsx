@@ -21,6 +21,7 @@ interface ScriptEditorProps {
   onBack: () => void
   onOpenProducts: () => void
   onOpenSettings: () => void
+  onOpenStudio?: () => void
 }
 
 interface VoiceMismatch {
@@ -116,7 +117,7 @@ const STATUS_LABEL: Record<Script['status'], string> = {
   live_ready: 'Ready to Go Live'
 }
 
-function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorProps): JSX.Element {
+function ScriptEditor({ onBack, onOpenProducts, onOpenSettings, onOpenStudio }: ScriptEditorProps): JSX.Element {
   const [mode, setMode] = useState<Mode>('list')
   const [scripts, setScripts] = useState<ScriptSummary[]>([])
   const [products, setProducts] = useState<ProductSummary[]>([])
@@ -489,16 +490,22 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
     }
   }
 
-  async function deleteScript(id: string): Promise<void> {
+  // Delete confirmation target.
+  const [confirmDelete, setConfirmDelete] = useState<ScriptSummary | null>(null)
+
+  async function deleteScript(): Promise<void> {
+    if (!confirmDelete) return
     try {
-      await window.av5.scripts.delete(id)
-      if (current?.id === id) {
+      await window.av5.scripts.delete(confirmDelete.id)
+      if (current?.id === confirmDelete.id) {
         setCurrent(null)
         setMode('list')
       }
+      setConfirmDelete(null)
       await refresh()
     } catch {
       setListError('Could not delete that script.')
+      setConfirmDelete(null)
     }
   }
 
@@ -568,7 +575,12 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
       {/* Chrome */}
       <div className="flex items-center justify-between border-b border-border-subtle pr-10">
         <div className="flex-1">
-          <PipelineStepper active="script" onProductClick={onOpenProducts} />
+          <PipelineStepper
+            active="script"
+            completed={['product']}
+            onProductClick={onOpenProducts}
+            onStudioClick={onOpenStudio}
+          />
         </div>
         <button
           type="button"
@@ -588,7 +600,7 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
             productName={productName}
             onNew={startNew}
             onOpen={(id) => void openScript(id)}
-            onDelete={(id) => void deleteScript(id)}
+            onDelete={(s) => setConfirmDelete(s)}
             hasProducts={products.length > 0}
             onOpenProducts={onOpenProducts}
           />
@@ -667,6 +679,14 @@ function ScriptEditor({ onBack, onOpenProducts, onOpenSettings }: ScriptEditorPr
             onMediaPlay={pauseOthers}
           />
         )}
+
+        {confirmDelete && (
+          <ConfirmDelete
+            script={confirmDelete}
+            onCancel={() => setConfirmDelete(null)}
+            onConfirm={() => void deleteScript()}
+          />
+        )}
       </main>
     </div>
   )
@@ -691,7 +711,7 @@ function ListView({
   productName: (id: string) => string
   onNew: () => void
   onOpen: (id: string) => void
-  onDelete: (id: string) => void
+  onDelete: (s: ScriptSummary) => void
   hasProducts: boolean
   onOpenProducts: () => void
 }): JSX.Element {
@@ -772,7 +792,7 @@ function ListView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDelete(s.id)}
+                  onClick={() => onDelete(s)}
                   className="rounded-md px-3 py-2 text-sm text-text-muted transition-colors hover:text-danger"
                 >
                   Delete
@@ -1671,5 +1691,45 @@ function StatusChip({
     </span>
   )
 }
+
+/* --------------------------- Delete confirm -------------------------- */
+
+function ConfirmDelete({
+  script,
+  onCancel,
+  onConfirm
+}: {
+  script: ScriptSummary
+  onCancel: () => void
+  onConfirm: () => void
+}): JSX.Element {
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 px-6">
+      <div className="w-full max-w-md rounded-lg border border-border bg-surface-hover p-6 shadow-[0_0_40px_rgba(0,0,0,0.5)]">
+        <h3 className="text-lg font-medium">Delete this script?</h3>
+        <p className="mt-2 text-sm text-text-secondary">
+          "{script.name}" will be permanently removed. This can't be undone.
+        </p>
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-md bg-surface-elevated px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="rounded-md bg-danger px-5 py-2.5 text-sm font-medium text-bg transition-colors hover:opacity-90"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 
 export default ScriptEditor

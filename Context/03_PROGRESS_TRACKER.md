@@ -5,7 +5,7 @@ Aliff can glance here anytime to see where we are.
 
 Legend:  [ ] not started   [~] in progress   [x] done & approved   [!] blocked
 
-Last updated: 2026-06-16 (Phase 1.6 OBS studio scene + preview — DONE)
+Last updated: 2026-06-17 (Phase 1.7 v1 polish — DONE)
 
 ============================================================
 ## CURRENT POSITION

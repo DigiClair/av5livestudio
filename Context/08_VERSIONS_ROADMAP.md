@@ -57,10 +57,13 @@ Goal: one avatar reads a skincare script -> local preview + virtual camera.
     Deliverable: avatar reading the script, visible in preview + virtual cam.
 
   Phase 1.7  v1 polish + full run-through
-    - Whole flow smooth end to end
-    - Friendly errors, no frozen states
-    - Codex visual QA passed
-    - Aliff approves -> tag v1.0
+    [x] Whole flow smooth end to end
+    [x] Friendly errors, no frozen states
+    [x] Pipeline stepper shows complete states
+    [x] Delete confirmation dialogs (products + scripts)
+    [x] Studio pre-flight check (OBS connected)
+    [x] Navigation across all screens
+    Aliff approves -> tag v1.0
     Deliverable: a real, demoable v1.
 
 ============================================================

@@ -32,6 +32,7 @@ function App(): JSX.Element {
         onBack={() => setView('home')}
         onOpenProducts={() => setView('products')}
         onOpenSettings={() => setView('settings')}
+        onOpenStudio={() => setView('studio')}
       />
     )
   }

@@ -2,8 +2,8 @@
  * PipelineStepper — the persistent spine of the app (Context/09 "Layout").
  *
  * Shows the six stages in order. The `active` prop marks which stage the
- * current screen represents; stages with a click handler are navigable. Stages
- * without a handler render inert (locked look) until their feature exists.
+ * current screen represents; `completed` lists stages that are done.
+ * Stages with a click handler are navigable; stages without render inert.
  */
 
 type StepState = 'active' | 'complete' | 'locked'
@@ -13,6 +13,8 @@ type StageId = 'product' | 'script' | 'voice' | 'avatar' | 'studio' | 'live'
 interface PipelineStepperProps {
   /** Which stage the current screen is. Defaults to 'product'. */
   active?: StageId
+  /** Stages that are done (shown as complete). */
+  completed?: StageId[]
   onProductClick?: () => void
   onScriptClick?: () => void
   onStudioClick?: () => void
@@ -41,11 +43,20 @@ function nodeClasses(state: StepState): string {
 }
 
 function labelClasses(state: StepState): string {
-  return state === 'active' ? 'text-text-primary' : 'text-text-faint'
+  switch (state) {
+    case 'active':
+      return 'text-text-primary'
+    case 'complete':
+      return 'text-text-secondary'
+    case 'locked':
+    default:
+      return 'text-text-faint'
+  }
 }
 
 function PipelineStepper({
   active = 'product',
+  completed = [],
   onProductClick,
   onScriptClick,
   onStudioClick
@@ -62,18 +73,20 @@ function PipelineStepper({
       className="flex items-center gap-3 border-b border-border-subtle px-10 py-5"
     >
       {STEPS.map((step, index) => {
-        const state: StepState = step.id === active ? 'active' : 'locked'
+        const isComplete = completed.includes(step.id)
+        const isActive = step.id === active
+        const state: StepState = isActive ? 'active' : isComplete ? 'complete' : 'locked'
         const handler = handlers[step.id]
         const clickable = Boolean(handler)
         const node = (
           <div className="flex items-center gap-2.5">
             <span
-              aria-current={state === 'active' ? 'step' : undefined}
+              aria-current={isActive ? 'step' : undefined}
               className={`flex h-7 min-w-7 items-center justify-center rounded-pill px-2.5 font-mono text-[0.8125rem] ${nodeClasses(
                 state
               )}`}
             >
-              {index + 1}
+              {isComplete && !isActive ? '✓' : String(index + 1)}
             </span>
             <span
               className={`text-xs font-medium uppercase tracking-[0.04em] ${labelClasses(
