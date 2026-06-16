@@ -43,6 +43,17 @@ import {
   resolveVideoSource,
   testAvatarProvider
 } from '../avatar/service'
+import {
+  startSession,
+  stopSession,
+  goLive,
+  stopLive,
+  switchSection as switchStudioSection,
+  getState,
+  onStateChange,
+  onPreviewFrame
+} from '../studio/service'
+import type { StudioStartParams } from '../../../types'
 
 /**
  * IPC registration (Context/04 §3 + §4).
@@ -273,6 +284,58 @@ export function registerIpcHandlers(): void {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) {
         win.webContents.send('av5:avatar:progress', event)
+      }
+    }
+  })
+
+  // --- Studio (Phase 1.6 — OBS scene + preview) ----------------------
+  ipcMain.handle('av5:studio:start', async (_event, params: StudioStartParams) => {
+    if (typeof params.scriptId !== 'string' || !params.scriptId.trim()) {
+      throw new Error('Invalid script id.')
+    }
+    if (typeof params.sectionId !== 'string' || !params.sectionId.trim()) {
+      throw new Error('Invalid section id.')
+    }
+    return startSession(params.scriptId.trim(), params.sectionId.trim())
+  })
+
+  ipcMain.handle('av5:studio:stop', async () => {
+    return stopSession()
+  })
+
+  ipcMain.handle('av5:studio:goLive', async () => {
+    return goLive()
+  })
+
+  ipcMain.handle('av5:studio:stopLive', async () => {
+    return stopLive()
+  })
+
+  ipcMain.handle('av5:studio:switchSection', async (_event, sectionId: unknown) => {
+    if (typeof sectionId !== 'string' || !sectionId.trim()) {
+      throw new Error('Invalid section id.')
+    }
+    return switchStudioSection(sectionId.trim())
+  })
+
+  ipcMain.handle('av5:studio:getState', async () => {
+    return getState()
+  })
+
+  // Broadcast studio state changes to all windows.
+  onStateChange((session) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('av5:studio:stateChange', session)
+      }
+    }
+  })
+
+  // Broadcast preview frames to all windows.
+  onPreviewFrame((frame) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('av5:studio:previewFrame', frame)
       }
     }
   })

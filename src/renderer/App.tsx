@@ -3,8 +3,9 @@ import Home from './screens/Home'
 import Settings from './screens/Settings'
 import ProductLibrary from './screens/ProductLibrary'
 import ScriptEditor from './screens/ScriptEditor'
+import Studio from './screens/Studio'
 
-export type View = 'home' | 'settings' | 'products' | 'scripts'
+export type View = 'home' | 'settings' | 'products' | 'scripts' | 'studio'
 
 /**
  * App shell. Switches between the top-level screens. The pipeline stepper lives
@@ -34,11 +35,21 @@ function App(): JSX.Element {
       />
     )
   }
+  if (view === 'studio') {
+    return (
+      <Studio
+        onBack={() => setView('home')}
+        onOpenScripts={() => setView('scripts')}
+        onOpenSettings={() => setView('settings')}
+      />
+    )
+  }
   return (
     <Home
       onOpenSettings={() => setView('settings')}
       onOpenProducts={() => setView('products')}
       onOpenScripts={() => setView('scripts')}
+      onOpenStudio={() => setView('studio')}
     />
   )
 }

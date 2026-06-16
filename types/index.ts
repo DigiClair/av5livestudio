@@ -531,6 +531,38 @@ export interface AvatarProgressEvent {
   elapsedSeconds: number
 }
 
+/* ------------------------------------------------------------------ */
+/* Studio (Phase 1.6 — OBS scene + preview)                          */
+/* ------------------------------------------------------------------ */
+
+export type StudioState =
+  | 'idle'
+  | 'connecting'
+  | 'building'
+  | 'ready'
+  | 'live'
+  | 'error'
+
+export interface StudioSession {
+  scriptId: string
+  sectionId: string
+  sceneName: string
+  state: StudioState
+  sourceCount: number
+  error?: string
+}
+
+export interface StudioPreviewFrame {
+  imageData: string
+  width: number
+  height: number
+}
+
+export interface StudioStartParams {
+  scriptId: string
+  sectionId: string
+}
+
 /**
  * The typed surface exposed to the renderer as window.av5. Every method maps to
  * one named ipcRenderer.invoke channel with a matching ipcMain.handle in main.
@@ -609,5 +641,15 @@ export interface Av5Bridge {
      * Subscribe to mid-generation progress events. Returns an unsubscribe fn.
      */
     onProgress(callback: (event: AvatarProgressEvent) => void): () => void
+  }
+  studio: {
+    start(params: StudioStartParams): Promise<StudioSession>
+    stop(): Promise<void>
+    goLive(): Promise<{ ok: boolean; error?: string }>
+    stopLive(): Promise<void>
+    switchSection(sectionId: string): Promise<void>
+    getState(): Promise<StudioSession | null>
+    onPreviewFrame(callback: (frame: StudioPreviewFrame) => void): () => void
+    onStateChange(callback: (session: StudioSession | null) => void): () => void
   }
 }

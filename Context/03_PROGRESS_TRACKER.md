@@ -5,14 +5,50 @@ Aliff can glance here anytime to see where we are.
 
 Legend:  [ ] not started   [~] in progress   [x] done & approved   [!] blocked
 
-Last updated: 2026-06-15 (Phase 1.5 avatar shipped — HeyGen active)
+Last updated: 2026-06-16 (Phase 1.6 OBS studio scene + preview — DONE)
 
 ============================================================
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.6 (OBS studio scene + preview) — NOT STARTED
-  Blocked on:     nothing — ready to plan Phase 1.6
+  Active phase:   Phase 1.6 (OBS studio scene + preview) — DONE & APPROVED
+  Blocked on:     nothing — ready to plan Phase 1.7 (polish + full run-through)
+
+  Phase 1.6 APPROVED 2026-06-16. OBS studio scene + preview end-to-end working:
+    Persistent OBS WebSocket connection with auto-reconnect, 9:16 scene builder
+    (dark background + ffmpeg_source avatar video + FreeType2 product card text),
+    5 FPS preview polling (GetSourceScreenshot 540px downscale), Studio screen
+    with script selector + session lifecycle (connecting → building → ready → live),
+    real-time preview viewport, section switching (updates OBS source file),
+    audio routing (SetInputVolume + SetInputMute + MonitorAndOutput), Go Live
+    triggers OBS StartStream (not VirtualCam — VirtualCam is video-only on macOS),
+    auto-advance through sections (~15s each), Stop Live uses StopStream,
+    End Session cleans up scene + disconnects. LIVE-PROVEN by Aliff: full flow
+    product → script → voice → avatar → Studio → Go Live → OBS streaming with
+    voice + visual + section switching all working.
+
+  Phase 1.6 bugs fixed during session:
+    1. OBSWebSocket is not a constructor — import was `import OBSWebSocket from`
+       but obs-websocket-js v5+ requires named import: `import { OBSWebSocket }`.
+       Fixed in both controller.ts (Phase 1.1) and connection.ts (Phase 1.6).
+       This bug also affected the Settings "Test OBS connection" button (silently
+       failing with generic error).
+    2. switchSection broken — chain of wrapper functions cast switchSection to
+       3-arg signature but it only accepts 1 arg. Fixed by calling switchSceneInObs
+       directly (5 lines instead of 28).
+    3. No Studio button on Home — App.tsx added Studio route but Home.tsx had no
+       onOpenStudio prop. Fixed by adding prop + button.
+    4. End Session disabled Start button — Studio.tsx cleared script state when
+       session ended, making button disabled. Fixed by keeping script loaded.
+    5. OBS video not looping — ffmpeg_source had looping: false. Fixed to looping: true
+       + close_when_inactive: false + restart_on_activate: true.
+    6. No audio in OBS — ffmpeg_source created but never unmuted. Fixed by adding
+       SetInputVolume (0 dB), SetInputMute (false), SetInputAudioMonitorType
+       (MonitorAndOutput) calls after source creation.
+    7. Go Live used VirtualCam (video-only) — changed to StartStream for live
+       commerce (streams to TikTok/Shopee/YouTube with audio).
+    8. Section switching didn't restart video — added restart_on_activate: true
+       to switchSection's SetInputSettings call.
 
   Phase 1.5 APPROVED + COMMITTED 2026-06-15 (3a66260). Avatar end-to-end working:
     HeyGen avatar system: key storage (Keychain), test connection (/v1/user/me
@@ -94,9 +130,16 @@ Last updated: 2026-06-15 (Phase 1.5 avatar shipped — HeyGen active)
     avatars. Two API bugs fixed during session (response parsing + upload format).
 
   Phase 1.6 — OBS studio scene + preview
-    [ ] App builds an OBS scene (avatar + product card + background)
-    [ ] Local live preview (9:16) renders
-    [ ] Virtual camera output works
+    [x] App builds an OBS scene (avatar + product card + background)
+    [x] Local live preview (9:16) renders
+    [x] OBS streaming output works (StartStream, not VirtualCam)
+    [x] Section switching (app dropdown → OBS source file update)
+    [x] Audio routing (volume + unmute + monitor output)
+    [x] Auto-advance through sections (~15s each)
+    DONE + APPROVED 2026-06-16. OBS studio scene + preview + streaming end-to-end.
+    8 bugs fixed during session (see CURRENT POSITION for details). Uses OBS
+    StartStream for live commerce (TikTok/Shopee/YouTube) instead of VirtualCam
+    (video-only on macOS). Not yet committed — pending Phase 1.7 polish.
 
   Phase 1.7 — v1 polish + full run-through
     [ ] Full flow works end to end: product -> script -> voice -> avatar -> preview

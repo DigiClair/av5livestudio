@@ -15,6 +15,7 @@ interface PipelineStepperProps {
   active?: StageId
   onProductClick?: () => void
   onScriptClick?: () => void
+  onStudioClick?: () => void
 }
 
 const STEPS: ReadonlyArray<{ id: StageId; label: string }> = [
@@ -46,11 +47,13 @@ function labelClasses(state: StepState): string {
 function PipelineStepper({
   active = 'product',
   onProductClick,
-  onScriptClick
+  onScriptClick,
+  onStudioClick
 }: PipelineStepperProps): JSX.Element {
   const handlers: Partial<Record<StageId, (() => void) | undefined>> = {
     product: onProductClick,
-    script: onScriptClick
+    script: onScriptClick,
+    studio: onStudioClick
   }
 
   return (

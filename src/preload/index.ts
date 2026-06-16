@@ -24,6 +24,9 @@ import type {
   ScriptSummary,
   SecretName,
   SecretStatusMap,
+  StudioPreviewFrame,
+  StudioSession,
+  StudioStartParams,
   VoiceAudioSource,
   VoiceGenerateAllResult,
   VoiceGenerateResult,
@@ -126,6 +129,48 @@ const av5: Av5Bridge = {
       ipcRenderer.on('av5:avatar:progress', handler)
       return () => {
         ipcRenderer.removeListener('av5:avatar:progress', handler)
+      }
+    }
+  },
+  studio: {
+    start: (params: StudioStartParams): Promise<StudioSession> =>
+      ipcRenderer.invoke('av5:studio:start', params),
+    stop: (): Promise<void> => ipcRenderer.invoke('av5:studio:stop'),
+    goLive: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('av5:studio:goLive'),
+    stopLive: (): Promise<void> => ipcRenderer.invoke('av5:studio:stopLive'),
+    switchSection: (sectionId: string): Promise<void> =>
+      ipcRenderer.invoke('av5:studio:switchSection', sectionId),
+    getState: (): Promise<StudioSession | null> =>
+      ipcRenderer.invoke('av5:studio:getState'),
+    onPreviewFrame: (
+      callback: (frame: StudioPreviewFrame) => void
+    ): (() => void) => {
+      const handler = (_e: IpcRendererEvent, frame: StudioPreviewFrame): void => {
+        try {
+          callback(frame)
+        } catch {
+          /* swallow renderer-side listener errors */
+        }
+      }
+      ipcRenderer.on('av5:studio:previewFrame', handler)
+      return () => {
+        ipcRenderer.removeListener('av5:studio:previewFrame', handler)
+      }
+    },
+    onStateChange: (
+      callback: (session: StudioSession | null) => void
+    ): (() => void) => {
+      const handler = (_e: IpcRendererEvent, session: StudioSession | null): void => {
+        try {
+          callback(session)
+        } catch {
+          /* swallow renderer-side listener errors */
+        }
+      }
+      ipcRenderer.on('av5:studio:stateChange', handler)
+      return () => {
+        ipcRenderer.removeListener('av5:studio:stateChange', handler)
       }
     }
   }

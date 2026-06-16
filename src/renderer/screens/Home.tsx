@@ -4,6 +4,7 @@ interface HomeProps {
   onOpenSettings: () => void
   onOpenProducts: () => void
   onOpenScripts: () => void
+  onOpenStudio?: () => void
 }
 
 /**
@@ -13,7 +14,7 @@ interface HomeProps {
  * the app title, and entry points. Product and Script stages are live, so their
  * stepper nodes navigate; Settings sits in the chrome.
  */
-function Home({ onOpenSettings, onOpenProducts, onOpenScripts }: HomeProps): JSX.Element {
+function Home({ onOpenSettings, onOpenProducts, onOpenScripts, onOpenStudio }: HomeProps): JSX.Element {
   return (
     <div className="flex h-full flex-col bg-bg text-text-primary">
       <div className="flex items-center justify-between border-b border-border-subtle pr-10">
@@ -22,6 +23,7 @@ function Home({ onOpenSettings, onOpenProducts, onOpenScripts }: HomeProps): JSX
             active="product"
             onProductClick={onOpenProducts}
             onScriptClick={onOpenScripts}
+            onStudioClick={onOpenStudio}
           />
         </div>
         <button
@@ -67,6 +69,15 @@ function Home({ onOpenSettings, onOpenProducts, onOpenScripts }: HomeProps): JSX
               >
                 Scripts
               </button>
+              {onOpenStudio && (
+                <button
+                  type="button"
+                  onClick={onOpenStudio}
+                  className="rounded-md bg-surface-elevated px-5 py-2.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+                >
+                  Studio
+                </button>
+              )}
             </div>
           </div>
         </section>
