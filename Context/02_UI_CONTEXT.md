@@ -21,42 +21,60 @@ not flashy. Think "premium creative software", not "cheap dashboard".
 ## 2. Screen map (v1)
 
   A. HOME / DASHBOARD
-     - List of live-room projects as cards (thumbnail, name, last edited)
-     - "New Live Room" button
-     - Quiet header with Avenys feel
+     - Centered launcher card with app name + description
+     - Three buttons: "Open Product Library", "Scripts", "Studio"
+     - Pipeline stepper at top (all stages locked)
+     - Settings button in top-right corner
 
   B. PRODUCT LIBRARY
      - List of saved Avenys products (skincare first)
      - Add / edit a product using STRUCTURED fields (not one big text box)
-     - Skincare fields: name, benefits, ingredients, texture, how-to-use,
-       who-should-use, who-should-avoid, allowed claims, blocked claims,
-       disclaimer, price, images
-     - Claim-safety fields are visually distinct (this is brand/legal critical)
+     - Skincare fields: name, brand, shortName, sellingPoints, ingredientHighlights,
+       proofPoints, skinType, routineStep, howToUse, whoShouldUse,
+       whoShouldAvoid, allowedClaims, blockedClaims, disclaimer,
+       promoPrice, stockStatus, images, videos
+     - Claim-safety fields (allowedClaims, blockedClaims) are visually distinct
+       with accent border and background
 
   C. SCRIPT EDITOR  (the heart of the app)
-     - Left: section list (welcome, intro, benefit, proof, offer, cta, closing)
-       drag to reorder
-     - Center: the selected section's spoken text (editable)
-     - Per-section: voice preview button, visual-cue picker
-     - Top: script name, language (EN / BM), chosen voice, chosen avatar,
-       and a clear STATUS chip: Draft -> Generated -> Audio Ready ->
-       Avatar Ready -> Live Ready
-     - "Generate Script (AI)" button (input: product + section types)
-     - "Generate Voice" and "Generate Avatar" actions
+     - Vertical stack layout (no left/right split)
+     - All sections shown inline, each with its own editor card
+     - Section types: welcome, intro, benefit, proof, offer, objection,
+       faq, transition, cta, closing (10 types)
+     - Per-section: voice generation, audio playback, avatar generation,
+       video playback, drag-to-reorder
+     - Top bar: script name, product name, language, StatusChip
+     - Voice toolbar: provider picker, voice picker, "Generate All" button
+     - Avatar toolbar: avatar picker, aspect ratio, resolution, "Generate All"
+     - Status chip: Draft → Generated → Voice Ready → Avatar Ready → Ready to Go Live
+     - "New Script" button → product + section type picker + tone note
+     - Delete confirmation dialog before removing a script
+     - Pipeline stepper shows: product ✓, script active
 
   D. STUDIO / LIVE SCREEN  (OBS-driven)
-     - Center: vertical (9:16) live preview — the hero
-     - Bottom: Scene / Source / Audio meter strip
-     - Right: the active script (current line + queued lines), Go Live controls
-     - Status row: OBS connected?, virtual camera on?, CPU/frame rate
-     - Big clear buttons: "Start Preview", "Go Live (Virtual Camera)", "Stop"
+     - Centered vertical layout (no right rail)
+     - Center: vertical (9:16) live preview — the hero (5 FPS, 540px downscale)
+     - Below preview: section switcher dropdown + status chip + control buttons
+     - Status states: idle → connecting → building → ready → live → error
+     - Buttons: "Start Studio Session" → "Go Live" → "Stop Live" → "End Session"
+     - Pre-flight check: verifies OBS connected before starting session
+     - Auto-advance: sections switch every ~15 seconds after Go Live
+     - Pipeline stepper shows: product ✓, script ✓, voice ✓, avatar ✓, studio active
+     - Script info card below controls (name, sections count, language, scene name)
 
   E. SETTINGS
-     - API keys entry (OpenAgentic, ElevenLabs, HeyGen) — saved to Keychain,
-       shown as masked dots, never echoed back in full
-     - OBS connection settings (host, port, password) + a "Test connection"
-       button with a clear green/red result
-     - Default language, default voice
+     - Three sections:
+       1. API Keys: OpenAgentic (Script LLM), HeyGen, WaveSpeed
+          — saved to Keychain, shown as masked dots, never echoed back in full
+       2. OBS Connection: host, port, password + "Test Connection" button
+          with green/red result indicator
+       3. Voice & Audio: provider picker (ElevenLabs/WaveSpeed), voice grid
+          (filtered by language), model picker, format picker
+       4. Avatar: HeyGen avatar grid (photo + name), aspect ratio picker,
+          resolution picker, Avatar V toggle
+       5. Script AI (OpenAgentic): base URL, model name
+     - Default language and default voice settings
+     - All settings persist across sessions
 
 ------------------------------------------------------------
 ## 3. Status language (use seller-friendly words)
@@ -65,7 +83,7 @@ Show clear human states, never raw codes:
   - Script:  Draft / Generated / Voice Ready / Avatar Ready / Ready to Go Live
   - OBS:     Connected (green) / Not connected (red) + how to fix
   - Stream:  separate "couldn't start (check setup)" from "dropped mid-stream"
-  - AI jobs: "Writing script...", "Making voice...", "Building avatar..."
+  - AI jobs: "Writing script…", "Generating voice…", "Generating avatars…"
              with a spinner and the ability to cancel
 
 ------------------------------------------------------------

@@ -11,7 +11,7 @@ Read with 02_UI_CONTEXT (the screens) and 01_APP_ARCHITECTURE (what happens behi
 
 STEP 1 — One-time setup (Settings screen)
   - Aliff opens Settings.
-  - Enters his API keys: OpenAgentic, ElevenLabs, HeyGen. Saved to Keychain.
+  1. Enters his API keys: OpenAgentic (Script LLM), ElevenLabs, HeyGen, WaveSpeed
   - Enters OBS connection info, clicks "Test connection" -> green = good.
   - Picks default language (English or Bahasa Malaysia) and a default voice.
   -> He only does this once.
@@ -59,7 +59,7 @@ STEP 7 — Build the studio scene (OBS)
 
 STEP 8 — Go live (preview + virtual camera)
   - Aliff clicks "Start Preview" to watch it.
-  - Clicks "Go Live (Virtual Camera)" to output it as a camera other apps can use
+  8. Go Live (OBS StartStream) to stream the live video.
     (e.g. for recording or testing in TikTok later).
   - In v2, this becomes a real RTMP push to TikTok with live comments.
 

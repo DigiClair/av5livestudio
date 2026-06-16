@@ -73,9 +73,10 @@ keeps us legally clean (no GPL contamination). Non-negotiable. See CLEAN_ROOM_RU
 Each provider is hidden behind our OWN small wrapper module, so we can swap
 providers later without touching the UI:
 
-  ai/llm.js       -> OpenAgentic  : generate script, translate, (later) replies
-  ai/voice.js     -> ElevenLabs OR WaveSpeed : text -> audio file
-  ai/avatar.js    -> HeyGen OR WaveSpeed     : script/audio -> avatar video (or stream)
+  ai/llm.ts         -> OpenAgentic  : generate script, translate, (later) replies
+  voice/elevenlabs.ts -> ElevenLabs  : text -> audio file (TTS)
+  voice/wavespeed.ts  -> WaveSpeed   : text -> audio file (stubbed)
+  avatar/heygen.ts    -> HeyGen      : script/audio -> avatar video
 
 PROVIDERS (4 keys, all stored in Keychain):
   - OpenAgentic : LLM (script, translation, replies)
@@ -111,16 +112,17 @@ Stored under: ~/Library/Application Support/AV5LiveStudio/
   cache/                   regenerable media (safe to delete)
 
 PRODUCT object (skincare-first fields):
-  id, brand, name, category, price, promo_price, stock_status,
-  selling_points[], ingredient_highlights[], texture, how_to_use,
-  who_should_use, who_should_avoid, claim_allowed[], claim_blocked[],
+  id, brand, name, category, price, promoPrice, stockStatus,
+  sellingPoints[], ingredientHighlights[], texture, howToUse,
+  whoShouldUse, whoShouldAvoid, claimAllowed[], claimBlocked[],
   disclaimer, images[], videos[]
 
 SCRIPT object:
   id, name, language, voiceId, speed, avatarId,
-  status (draft | generated | audio_ready | avatar_ready | live_ready),
-  products[],
-  sections[] -> { id, type, spoken_text, visual_cue, audio_file, avatar_clip }
+  status (draft | generated | voice_ready | avatar_ready | live_ready),
+  productId,
+  sections[] -> { id, type, title, spokenText, visualCue, order,
+                  voice: SectionVoice, avatar: SectionAvatar }
   section type in: welcome | intro | benefit | proof | objection | faq |
                    offer | cta | transition | closing
 
@@ -154,7 +156,7 @@ PROMPT TEMPLATE registry (versioned, admin-visible):
 ## 8. Tech stack (locked for v1)
 
   Desktop shell:  Electron (latest LTS-ish) on macOS
-  UI:             React + Vite + a clean component kit (shadcn or Ant Design 5)
+  UI:             React + Vite + Tailwind CSS 4 + custom design tokens
   OBS control:    obs-websocket-js
   AI clients:     official SDKs or simple fetch wrappers (OpenAgentic,
                   ElevenLabs, HeyGen)

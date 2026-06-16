@@ -53,8 +53,8 @@ Goal: one avatar reads a skincare script -> local preview + virtual camera.
   Phase 1.6  OBS studio scene + preview
     - App builds a 9:16 OBS scene: avatar + product card + background
     - Local live preview renders
-    - Virtual camera output works
-    Deliverable: avatar reading the script, visible in preview + virtual cam.
+    [x] OBS streaming output works (StartStream, not VirtualCam)
+    Deliverable: avatar reading the script, visible in preview + OBS stream.
 
   Phase 1.7  v1 polish + full run-through
     [x] Whole flow smooth end to end

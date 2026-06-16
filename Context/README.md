@@ -47,7 +47,7 @@ Platform: macOS, single user (Aliff), internal Avenys use.
 
   - macOS only, single user, no login, no billing, no backend, no database
   - First product type: SKINCARE
-  - v1 output: local preview + virtual camera (TikTok in v2)
+  - v1 output: local preview + OBS streaming (StartStream) (TikTok in v2)
   - v1 includes real avatar (HeyGen) + real voice (ElevenLabs) — Aliff has credits
   - Languages: English + Bahasa Malaysia
   - Streaming engine: a separate OBS Studio, driven over obs-websocket

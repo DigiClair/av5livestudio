@@ -10,7 +10,7 @@ Read with 01_APP_ARCHITECTURE.
   - Language:        TypeScript everywhere (no plain JS in app code)
   - Desktop shell:   Electron (current stable)
   - UI:              React 18 + Vite
-  - UI components:   ONE kit only — decide at Phase 1.0 (shadcn/ui OR Ant Design 5)
+  - UI components: Tailwind CSS 4 + custom design tokens (no external UI kit)
   - OBS control:     obs-websocket-js
   - AI calls:        thin wrappers in src/main/ai/ (no SDK leaking into UI)
   - Storage:         local JSON via main process; macOS Keychain via safeStorage

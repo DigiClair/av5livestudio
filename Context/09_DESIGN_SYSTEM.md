@@ -185,7 +185,7 @@ accent and three functional status colors.
   eyes across a long live session.
 - **textSecondary (#C7C4BD):** body text, descriptions.
 - **textMuted (#8A8780):** metadata, placeholders, de-emphasized labels.
-- **textFaint (#5E5C57):** disabled states, timestamps, locked pipeline steps.
+- **textFaint (#8A857B):** disabled states, timestamps, locked pipeline steps.
 
 **Accent (champagne gold — the one raised voice)**
 - **accent (#C9A86A):** the active pipeline step, primary buttons, key confirmations.
@@ -226,7 +226,7 @@ may be used for marketing/splash surfaces only. The app interior stays all-Inter
 8px spacing base: 4 / 8 / 16 / 24 / 40 / 64. Section rhythm uses 24–64px so the
 long pipeline breathes and never feels cramped.
 
-The app is a fixed desktop window with three persistent regions:
+The app is a fixed desktop window with two persistent regions:
 - **Top: the pipeline stepper** — always visible. Shows all six stages (Product,
   Script, Voice, Avatar, Studio, Live) as a horizontal track. The current stage
   is gold; completed stages show a gold check on an elevated surface; locked
@@ -234,10 +234,9 @@ The app is a fixed desktop window with three persistent regions:
   it answers "where am I" at all times.
 - **Center: the work area** — changes per stage (product form, script editor,
   studio canvas).
-- **Right (studio only): script + controls rail.**
 
-Max comfortable content width ~1200px for forms and editors; the Studio preview
-goes edge-to-edge (cinema-wide) when live.
+Max comfortable content width ~1200px for forms and editors (ScriptEditor uses
+1000px, Settings uses 760px). The Studio preview is centered vertically when live.
 
 ## Elevation & Depth
 

@@ -11,8 +11,8 @@ Last updated: 2026-06-17 (Phase 1.7 v1 polish — DONE)
 ## CURRENT POSITION
 ============================================================
   Active version: v1 (MVP demo)
-  Active phase:   Phase 1.6 (OBS studio scene + preview) — DONE & APPROVED
-  Blocked on:     nothing — ready to plan Phase 1.7 (polish + full run-through)
+  Active phase: Phase 1.7 (v1 polish) — DONE & APPROVED
+  Blocked on: nothing — awaiting Aliff approval to tag v1.0
 
   Phase 1.6 APPROVED 2026-06-16. OBS studio scene + preview end-to-end working:
     Persistent OBS WebSocket connection with auto-reconnect, 9:16 scene builder
@@ -86,10 +86,10 @@ Last updated: 2026-06-17 (Phase 1.7 v1 polish — DONE)
     DONE + APPROVED 2026-06-14. Build verified, security verified, design tokens
     match, pipeline stepper renders. See CURRENT POSITION for QA notes.
 
-  Phase 1.1 — Settings + API keys + OBS connection
-    [ ] Settings screen
-    [ ] API keys saved to macOS Keychain (masked, never echoed)
-    [ ] OBS websocket "Test connection" works (green/red result)
+  Phase 1.1  settings + API keys + OBS connection
+    [x] Settings screen
+    [x] API key storage
+    [x] OBS connection test
 
   Phase 1.1A — WaveSpeed provider key + connection test
     [x] WaveSpeed added as a 4th API key in Settings (Keychain storage)
